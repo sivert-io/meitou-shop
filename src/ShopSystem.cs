@@ -83,7 +83,7 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
     int _weapons = -1, _armour = -1;        // weapons and armour of this grade or worse are for sale too. -1 is none
 
     // What people think of you after you hurt someone who only came by
-    const double GrudgeHours = 120;
+    const double GrudgeHours = 30 * 24;     // for a killing. Half of it for knocking someone out
     float _fear;                            // 0 to 100. At 80 nobody dares to come
     readonly SortedDictionary<string, double> _grudges = new(StringComparer.Ordinal);       // faction to the hour it's over
     readonly HashSet<int> _peaceful = [], _before = [];         // who wasn't your enemy, this hour and the one before
@@ -605,7 +605,7 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
     {
         if (world.GameHours >= _asked || _asked - world.GameHours > 2)
         {
-            if (_asked >= 0) _fear = MathF.Max(0, _fear - .5f);
+            if (_asked >= 0) _fear = MathF.Max(0, _fear - .05f);
             _asked = world.GameHours + 1;
             _before.Clear();
             _before.UnionWith(_peaceful);
@@ -660,7 +660,7 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
         _fame = MathF.Max(0, _fame - much / 2);
         string name = NameOf(data, faction);
         _grudges[name] = Math.Max(_grudges.GetValueOrDefault(name), world.GameHours + (killed ? GrudgeHours : GrudgeHours / 2));
-        _news = $"Shop: people heard {(killed ? "you killed" : "you attacked")} {(customer ? "a customer" : "someone who did nothing to you")}. {data.ShownFactionName(faction)} won't come for a while.";
+        _news = $"Shop: people heard {(killed ? "you killed" : "you attacked")} {(customer ? "a customer" : "someone who did nothing to you")}. {data.ShownFactionName(faction)} won't come for {(killed ? "a month" : "two weeks")}.";
         Log(world, $"blame {name} customer {customer} killed {killed} fear {_fear:0} fame {_fame:0}");
     }
 
