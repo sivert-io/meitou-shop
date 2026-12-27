@@ -91,13 +91,33 @@ static class Region
         {
             var people = Factions[data.FactionRecord(t.Faction).Name];
             string folk = data.ShownFactionName(t.Faction), town = world.ShownName("place", t.Site.Town.Id, t.Site.Town.Name);
-            return new Home(t.Site.Index, t.Faction, town, folk, people, 1 / (t.Far + 8000), Wants(world, data, market, t.Site.Index, town, people, climate));
+            return new Home(t.Site.Index, t.Faction, town, folk, people, Liking(data.Relations.Get(t.Faction, player)) / (t.Far + 8000), Wants(world, data, market, t.Site.Index, town, people, climate));
         }).ToList();
         // People on the road pass by whatever the towns think of you
         int drifters = data.Factions.ToList().FindIndex(f => f.Name == "Drifters");
         if (drifters >= 0 && towns.Count > 0 && data.Relations.Get(drifters, player) > -20)
             homes.Add(new Home(towns[0].Site.Index, drifters, "", "Travellers", Road, homes.Sum(h => h.Weight) * .35f + .000001f, Wants(world, data, market, -1, "", Road, climate)));
         return homes;
+    }
+
+    // People who like you come more often. The ones who hardly put up with you seldom do
+    static float Liking(float relation) => relation < 0 ? MathF.Max(.1f, 1 + relation / 25) : 1 + relation / 100;
+
+    // Anyone who trades with strangers, so not bandits or animals
+    public static IEnumerable<int> Peaceful(World world, PopulationData data)
+    {
+        int player = world.Player.Faction;
+        for (int f = 0; f < data.Factions.Count; f++)
+            if (f != player && !data.IsPlayerFaction(world, f) && data.Factions[f].Name is var name && (name == "Drifters" || Factions.ContainsKey(name)) && data.Relations.Get(f, player) > -20) yield return f;
+    }
+
+    // Towns close by that won't trade with you
+    public static List<string> Angry(World world, PopulationData data, Vector3 at)
+    {
+        int player = world.Player.Faction;
+        return data.Sites.Where(s => s.Town.Type is TownType.Town or TownType.Village or TownType.Military && Vector2.Distance(new(s.Position.X, s.Position.Z), new(at.X, at.Z)) < Near)
+            .Where(s => data.FactionOfSite(s.Index) is var f and >= 0 && !data.IsPlayerFaction(world, f) && Factions.ContainsKey(data.FactionRecord(f).Name) && data.Relations.Get(f, player) <= -20)
+            .Select(s => world.ShownName("place", s.Town.Id, s.Town.Name)).Distinct().Take(2).ToList();
     }
 
     static List<Want> Climate(PopulationData data, Vector3 at)

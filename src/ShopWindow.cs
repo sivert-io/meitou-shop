@@ -5,13 +5,15 @@ using Meitou.Modding;
 
 namespace Shop;
 
-// Three pages: what people around here want, what you sell, and what has been sold
+// Four pages: what people around here want, which storage you sell from, which goods you always sell, and what has been sold
 sealed class ShopWindow(ModContext context)
 {
     const string Id = "shop";
     const float Width = 640, Height = 600;
 
-    static readonly string[] Pages = ["What they want", "What I sell", "Sold"];
+    static readonly string[] Pages = ["What they want", "What I sell", "Always sell", "Sold"];
+    static readonly int[] Keeps = [0, 5, 10, 20, 30, 50, 100, 200, 500];
+    static readonly string[] Weapons = ["None", "Rusted", "Refitted", "Catun", "Mk"], Armour = ["None", "Prototype", "Shoddy", "Standard", "High"];
 
     bool _noWindow, _broken;
     long _asked;
@@ -52,7 +54,7 @@ sealed class ShopWindow(ModContext context)
         }
     }
 
-    void Send(Do what, string site = "") => context.Enqueue(new ShopCommand(what, site) { Tick = context.Tick });
+    void Send(Do what, string site = "", int amount = 0) => context.Enqueue(new ShopCommand(what, site, amount) { Tick = context.Tick });
 
     // The game keeps a window shut for good once drawing it fails, so a failure stays in here
     void DrawSafely(IMeitouCanvas c, UiRect r)
@@ -81,14 +83,15 @@ sealed class ShopWindow(ModContext context)
         var t = c.Tokens;
         float s = c.Scale, pad = 10 * s, gap = 5 * s, x = r.X + pad, y = r.Y + 4 * s, w = r.Width - 2 * pad, bh = 28 * s;
 
-        float tab = (w - 2 * gap) / 3;
-        for (int i = 0; i < 3; i++)
+        float tab = (w - 3 * gap) / 4;
+        for (int i = 0; i < 4; i++)
             if (c.Button("page" + i, new UiRect(x + i * (tab + gap), y, tab, bh), Pages[i], selected: _page == i)) _page = i;
         y += bh + 10 * s;
 
         float foot = 30 * s, by = r.Y + r.Height - foot - 6 * s, bottom = by - 8 * s;
         if (_page == 0) Wants(c, view, x, y, w, bottom);
         else if (_page == 1) Stores(c, view, x, y, w, bottom);
+        else if (_page == 2) Goods(c, view, x, y, w, bottom);
         else Sold(c, view, x, y, w, bottom);
 
         float open = 110 * s, price = 84 * s;
@@ -107,7 +110,7 @@ sealed class ShopWindow(ModContext context)
         if (view.Places.Count == 0)
         {
             c.Text("You don't have an outpost or a shop yet.", x, y, 14, t.Main);
-            c.Text("Build some storage, open \"What I sell\" and choose which storage to sell from. That's all it takes.", x, y + 24 * s, 12, t.GreyedBright);
+            c.Text("Build some storage, open \"What I sell\" and choose which storage to sell from. Or pick single goods under \"Always sell\".", x, y + 24 * s, 12, t.GreyedBright);
             c.Text("A shop counter works too. Everything in it is for sale.", x, y + 42 * s, 12, t.GreyedBright);
             return;
         }
@@ -122,7 +125,8 @@ sealed class ShopWindow(ModContext context)
         y += 22 * s;
         c.Text(c.FitText(place.From.Length > 0 ? $"People come from {place.From}" : "Only travellers come by here", w, 12), x, y, 12, t.GreyedBright);
         y += 17 * s;
-        c.Text(c.FitText(view.Missed.Length > 0 ? $"{view.Fame}. They asked for: {view.Missed}" : view.Fame, w, 12), x, y, 12, view.Missed.Length > 0 ? t.BrassLight : t.GreyedBright);
+        if (view.Trouble.Length > 0) c.Text(c.FitText(view.Trouble, w, 12), x, y, 12, t.BadBright);
+        else c.Text(c.FitText(view.Missed.Length > 0 ? $"{view.Fame}. They asked for: {view.Missed}" : view.Fame, w, 12), x, y, 12, view.Missed.Length > 0 ? t.BrassLight : t.GreyedBright);
         y += 22 * s;
         List(c, "wants", new UiRect(x, y, w, bottom - y), place.Wants.Count, 40 * s, (i, row) =>
         {
@@ -164,6 +168,48 @@ sealed class ShopWindow(ModContext context)
             c.Text(c.FitText(line.Name, room, 13), row.X, row.Y + 4 * s, 13, line.On ? t.BrassLight : t.Main);
             c.Text(c.FitText(line.Holds.Length > 0 ? line.Holds : "Empty", room, 11), row.X, row.Y + 21 * s, 11, t.GreyedBright);
         });
+    }
+
+    void Goods(IMeitouCanvas c, ShopView view, float x, float y, float w, float bottom)
+    {
+        float s = c.Scale, side = 84 * s, step = 26 * s, keep = 74 * s;
+        var t = c.Tokens;
+        y = Rule(c, "Weapons", Weapons, view.Weapons, Do.Weapons, x, y, w);
+        y = Rule(c, "Armour", Armour, view.Armour, Do.Armour, x, y, w) + 2 * s;
+        c.Text("Weapons and armour of that grade or worse are for sale, and so is what you pick here. It can be in any storage.", x, y, 11, t.GreyedBright);
+        y += 20 * s;
+        if (view.Goods.Count == 0)
+        {
+            c.Text("There's nothing in your storage.", x, y, 12, t.Main);
+            return;
+        }
+        List(c, "goods", new UiRect(x, y, w, bottom - y), view.Goods.Count, 30 * s, (i, row) =>
+        {
+            var line = view.Goods[i];
+            float h = row.Height - 4 * s, by = row.Y + 2 * s, ty = row.Y + 8 * s, right = row.X + row.Width - side;
+            if (c.Button("good" + i, new UiRect(right, by, side, h), line.On || line.Old ? "For sale" : "Not sold", selected: line.On || line.Old, disabled: line.Old && !line.On,
+                tooltip: line.On ? "Press to stop selling this" : line.Old ? "For sale because of its grade" : "Press to always sell this")) Send(line.On ? Do.Never : Do.Always, line.Key);
+            float left = right - 2 * step - keep - 14 * s;
+            if (line.On)
+            {
+                int at = Array.FindLastIndex(Keeps, k => k <= line.Keep);
+                if (c.Button("less" + i, new UiRect(left, by, step, h), "-", disabled: at <= 0, tooltip: "Keep fewer for yourself")) Send(Do.Always, line.Key, Keeps[Math.Max(at - 1, 0)]);
+                string text = $"Keep {line.Keep}";
+                c.Text(text, left + step + (keep - c.MeasureText(text, 12)) / 2, ty, 12, t.Main);
+                if (c.Button("more" + i, new UiRect(left + step + keep, by, step, h), "+", disabled: at >= Keeps.Length - 1, tooltip: "Keep more for yourself")) Send(Do.Always, line.Key, Keeps[Math.Min(at + 1, Keeps.Length - 1)]);
+            }
+            c.Text(c.FitText($"{line.Name} x{line.Count}", left - row.X - 8 * s, 12), row.X, ty, 12, line.On || line.Old ? t.BrassLight : t.Main);
+        });
+    }
+
+    float Rule(IMeitouCanvas c, string what, string[] names, int chosen, Do rule, float x, float y, float w)
+    {
+        float s = c.Scale, label = 80 * s, gap = 4 * s, bw = (w - label) / names.Length - gap, h = 26 * s;
+        c.Text(what, x, y + 6 * s, 12, c.Tokens.Main);
+        for (int i = 0; i < names.Length; i++)
+            if (c.Button(what + i, new UiRect(x + label + i * (bw + gap), y, bw, h), names[i], selected: chosen == i - 1,
+                tooltip: i == 0 ? $"Only the {what.ToLowerInvariant()} you pick below" : i == 1 ? $"Always sell {names[i].ToLowerInvariant()} {what.ToLowerInvariant()}" : $"Always sell {names[i]} {what.ToLowerInvariant()} and everything worse")) Send(rule, "", i - 1);
+        return y + h + 5 * s;
     }
 
     void Sold(IMeitouCanvas c, ShopView view, float x, float y, float w, float bottom)

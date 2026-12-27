@@ -35,10 +35,10 @@ public sealed class ShopSettings
     public bool Tell { get; set; } = true;
 }
 
-public enum Do : byte { Refresh, Open, Close, Cheap, Normal, Dear, Sell, Keep }
+public enum Do : byte { Refresh, Open, Close, Cheap, Normal, Dear, Sell, Keep, Always, Never, Weapons, Armour }
 
-// Site: which storage, for Sell and Keep
-public sealed record ShopCommand(Do What, string Site = "") : SimCommand, IPausedCommand;
+// Site: which storage for Sell and Keep, which goods for Always and Never. Amount: how many to keep back for Always, the best grade that gets sold for Weapons and Armour
+public sealed record ShopCommand(Do What, string Site = "", int Amount = 0) : SimCommand, IPausedCommand;
 
 sealed class ShopCodec : ICommandCodec<ShopCommand>
 {
@@ -46,12 +46,13 @@ sealed class ShopCodec : ICommandCodec<ShopCommand>
     {
         writer.Write((byte)command.What);
         writer.Write(command.Site);
+        writer.Write(command.Amount);
     }
 
     public ShopCommand Read(BinaryReader reader, long tick)
     {
         var what = (Do)reader.ReadByte();
-        return what > Do.Keep ? throw new InvalidDataException("Unknown shop command.") : new ShopCommand(what, reader.ReadString()) { Tick = tick };
+        return what > Do.Armour ? throw new InvalidDataException("Unknown shop command.") : new ShopCommand(what, reader.ReadString(), Math.Clamp(reader.ReadInt32(), -1, 100000)) { Tick = tick };
     }
 }
 
@@ -59,8 +60,10 @@ sealed class ShopCodec : ICommandCodec<ShopCommand>
 sealed record WantLine(string Name, int Extra, int Stock, string Why);
 sealed record SaleLine(string When, string Name, int Count, long Price, string Who);
 sealed record StoreLine(string Site, string Name, string Holds, bool On, bool Counter);
+// Count: how many there are in storage that isn't for sale as a whole. Old: for sale because of its grade
+sealed record GoodLine(string Key, string Name, int Count, bool On, int Keep, bool Old);
 sealed record PlaceView(string Name, string From, string Status, IReadOnlyList<WantLine> Wants);
-sealed record ShopView(IReadOnlyList<PlaceView> Places, IReadOnlyList<SaleLine> Sales, IReadOnlyList<StoreLine> Stores, string Missed, string Fame, long Today, long Total, bool Open, int Price)
+sealed record ShopView(IReadOnlyList<PlaceView> Places, IReadOnlyList<SaleLine> Sales, IReadOnlyList<StoreLine> Stores, IReadOnlyList<GoodLine> Goods, int Weapons, int Armour, string Missed, string Fame, string Trouble, long Today, long Total, bool Open, int Price)
 {
-    public static readonly ShopView Empty = new([], [], [], "", "", 0, 0, true, 0);
+    public static readonly ShopView Empty = new([], [], [], [], -1, -1, "", "", "", 0, 0, true, 0);
 }

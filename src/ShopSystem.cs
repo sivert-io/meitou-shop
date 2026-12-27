@@ -1,8 +1,10 @@
 using System.Numerics;
 using System.Text;
+using Meitou.Data.Fcs;
 using Meitou.Data.Gameplay;
 using Meitou.Modding;
 using Meitou.Simulation;
+using Meitou.Simulation.Bodies;
 using Meitou.Simulation.Construction;
 using Meitou.Simulation.Dialogue;
 using Meitou.Simulation.Factions;
@@ -15,7 +17,7 @@ using Meitou.Simulation.Trading;
 namespace Shop;
 
 // Brings customers to your shop. They walk in from outside, look for what people want where they live, pay with their own money and go home
-sealed class ShopSystem(PopulationSystem? population, string mod, string folder) : ITickSystem, IModSaveData, IWorldReady, IPausedCommandHandler
+sealed class ShopSystem(PopulationSystem? population, string mod, string folder) : ITickSystem, IModSaveData, IWorldReady, IPausedCommandHandler, ICharacterDeathObserver, IRelationChangeObserver
 {
     const long ShowEveryMs = 500;
     const int LookEvery = 60, KnowFor = 30 * 60;            // how often new customers are thought about, and how long the wants are remembered
@@ -33,6 +35,7 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
         public required string Key, Name;
         public readonly List<BuildSite> Sites = [];         // the counters first
         public List<(Inventory Grid, BuildSite Site)> Stock = [];
+        public readonly List<(Inventory Grid, BuildSite Site)> Other = [];      // your own storage, where only the goods you always sell are for sale
         public List<Home> Homes = [];
         public required Vector3 At;
     }
@@ -74,6 +77,20 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
     long _total, _today, _day = -1;
     double _nextVisit = -1;
     int _roll, _lost;
+
+    // Goods for sale wherever they are, and how many of them stay with you. The key is the record and the grade
+    readonly SortedDictionary<string, int> _goods = new(StringComparer.Ordinal);
+    int _weapons = -1, _armour = -1;        // weapons and armour of this grade or worse are for sale too. -1 is none
+
+    // What people think of you after you hurt someone who only came by
+    const double GrudgeHours = 120;
+    float _fear;                            // 0 to 100. At 80 nobody dares to come
+    readonly SortedDictionary<string, double> _grudges = new(StringComparer.Ordinal);       // faction to the hour it's over
+    readonly HashSet<int> _peaceful = [], _before = [];         // who wasn't your enemy, this hour and the one before
+    readonly Dictionary<CharacterId, bool> _hurt = [];          // who you knocked out, and whether it was a customer
+    double _asked = -1;
+    string _news = "";
+    double _lastNews = -100;
     long _next;
 
     public void Ready(World world, bool fromSave)
@@ -81,6 +98,10 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
         if (!fromSave) Reset();
         _groups.Clear();
         _homes.Clear();
+        _peaceful.Clear();
+        _before.Clear();
+        _hurt.Clear();
+        (_asked, _news, _lastNews) = (-1, "", -100);
         _cleaned = _told = false;
         _lost = 0;
         _next = 0;
@@ -91,6 +112,9 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
     {
         _sales.Clear();
         _missed.Clear();
+        _goods.Clear();
+        _grudges.Clear();
+        (_weapons, _armour, _fear) = (-1, -1, 0);
         (_open, _price, _fame, _total, _today, _day, _nextVisit, _roll) = (true, 0, 25, 0, 0, -1, -1, 0);
     }
 
@@ -112,6 +136,10 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
                     if (world.Buildings.Find(shop.Site) is { } site && site.Owner == world.Player.Faction && world.Machines.Find(shop.Site) is { Data.IsStorage: true, Storage: not null } machine)
                         machine.ShopStock = shop.What == Do.Sell;
                     break;
+                case Do.Always: _goods[shop.Site] = Math.Max(0, shop.Amount); break;
+                case Do.Never: _goods.Remove(shop.Site); break;
+                case Do.Weapons: _weapons = shop.Amount; break;
+                case Do.Armour: _armour = shop.Amount; break;
             }
         }
         if (ours) Publish(world);
@@ -122,6 +150,7 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
         if (population?._data is not { } data || world.SystemOf<TradeSystem>() is not { } trade) return;
         Test(world);
         if (!_cleaned) Clean(world);
+        Reputation(world, data);
         if (world.Tick % Walker.StepTicks == 0)
         {
             var market = trade.Market(world);
@@ -150,22 +179,26 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
         {
             if (site.Owner != me) continue;
             bool counter = PlayerShops.CounterOf(world, site, me) is not null;
-            if (!counter && PlayerShops.ShopStorageOf(world, site, me) is null) continue;
+            bool on = counter || PlayerShops.ShopStorageOf(world, site, me) is not null;
+            if (!on && !(OwnStorage(world, site, me) is { } own && own.Items.Any(Always))) continue;
             int town = TownLookup.MemberKey(world.Buildings, site);
             string? house = town > 0 ? null : site.Parent is null ? null : PlayerShops.BuildingOf(world, site);
             string key = town > 0 ? "town " + town : house ?? site.Id;
             if (!places.TryGetValue(key, out var place))
                 places[key] = place = new Place { At = site.Position, Key = key, Name = town > 0 ? world.Buildings.FindTown(town)?.Name ?? "Your outpost" : house is not null ? PlayerShops.NameOf(world, house) : "Your shop" };
-            if (counter) place.Sites.Insert(0, site);
+            if (!on) place.Other.Add((world.Machines.Find(site.Id)!.Storage!, site));
+            else if (counter) place.Sites.Insert(0, site);
             else place.Sites.Add(site);
         }
         // Without a counter they go to the storage with the most in it
         foreach (var place in places.Values)
         {
+            var stock = place.Sites.ToList();
+            if (place.Sites.Count == 0) place.Sites.AddRange(place.Other.Select(o => o.Site));
             if (PlayerShops.CounterOf(world, place.Sites[0], me) is null)
                 place.Sites.Sort((a, b) => Full(world, b).CompareTo(Full(world, a)) is not 0 and var more ? more : string.CompareOrdinal(a.Id, b.Id));
             place.At = place.Sites[0].Position;
-            place.Stock = [.. place.Sites.Select(s => (world.Machines.Find(s.Id)!.Storage!, s))];
+            place.Stock = [.. stock.Select(s => (world.Machines.Find(s.Id)!.Storage!, s))];
         }
         return [.. places.Values];
     }
@@ -182,12 +215,44 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
 
     static bool ForSale(ItemInstance item) => !item.Unique && item.Quantity > 0 && item.Contents is not { Items.Count: > 0 };
 
-    static IEnumerable<(Inventory Grid, BuildSite Site, ItemInstance Item, ItemInfo Info)> Find(Market market, Place place, Want want)
+    // Storage that's yours but not for sale as a whole
+    static Inventory? OwnStorage(World world, BuildSite site, int me) =>
+        site.Owner == me && site.Complete && !site.Destroyed && !site.Hibernated && world.Machines.Find(site.Id) is { Data.IsStorage: true, ShopStock: false, Storage: { } storage } && PlayerShops.CounterOf(world, site, me) is null ? storage : null;
+
+    static string KeyOf(ItemInstance item) => item.Record + "|" + (ShopQuality.HasQuality(item.Type) ? ShopQuality.GradeOf(item.Type, item.GearLevel) : -1);
+
+    bool Old(ItemInstance item) => item.Type switch
+    {
+        FcsRecordType.Weapon or FcsRecordType.Crossbow => ShopQuality.GradeOf(item.Type, item.GearLevel) <= _weapons,
+        FcsRecordType.Armour => ShopQuality.GradeOf(item.Type, item.GearLevel) <= _armour,
+        _ => false,
+    };
+
+    bool Always(ItemInstance item) => ForSale(item) && !item.LockedOn && !item.IsLocked && (Old(item) || _goods.ContainsKey(KeyOf(item)));
+
+    // Count: how many of it they can have
+    IEnumerable<(Inventory Grid, BuildSite Site, ItemInstance Item, ItemInfo Info, int Count)> Find(Market market, Place place, Want want)
     {
         foreach (var (grid, site) in place.Stock)
             foreach (var item in grid.Items)
-                if (ForSale(item) && market.Items.Info(item.Record) is { } info && want.Is(info)) yield return (grid, site, item, info);
+                if (ForSale(item) && market.Items.Info(item.Record) is { } info && want.Is(info)) yield return (grid, site, item, info, item.Quantity);
+        if (place.Other.Count == 0) yield break;
+        var spare = new Dictionary<string, int>();
+        foreach (var (grid, site) in place.Other)
+            foreach (var item in grid.Items)
+            {
+                if (!Always(item) || market.Items.Info(item.Record) is not { } info || !want.Is(info)) continue;
+                string key = KeyOf(item);
+                if (!spare.TryGetValue(key, out int left)) left = place.Other.Sum(o => o.Grid.Items.Where(i => KeyOf(i) == key).Sum(i => i.Quantity)) - _goods.GetValueOrDefault(key);
+                int count = Math.Clamp(left, 0, item.Quantity);
+                spare[key] = left - count;
+                if (count > 0) yield return (grid, site, item, info, count);
+            }
     }
+
+    static readonly Want Anything = new("", _ => true, 1, 1, "");
+
+    bool Stocked(Market market, Place place) => Find(market, place, Anything).Any();
 
     // ---- New customers
 
@@ -206,12 +271,13 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
         if (_nextVisit < 0) _nextVisit = world.GameHours + (Testing ? 0 : .4 + Roll(world));
         if (world.GameHours < _nextVisit) return;
 
-        var places = Places(world).Where(p => p.Stock.Any(s => s.Grid.Items.Any(ForSale))).ToList();
+        var places = Places(world).Where(p => Stocked(market, p)).ToList();
         int busy = ShopMod.Settings.Busy;
+        if (_fear >= 80 && !Testing) { _nextVisit = world.GameHours + 1; return; }
         if (places.Count == 0 || _groups.Count > busy / 2) { _nextVisit = world.GameHours + .3; return; }
 
         var place = places[Math.Min((int)(Roll(world) * places.Count), places.Count - 1)];
-        place.Homes = HomesOf(world, data, market, place);
+        place.Homes = [.. HomesOf(world, data, market, place).Where(h => !Grudge(world, data, h.Faction))];
         // More people come to a shop that has what they need
         float fit = 0, all = 0;
         foreach (var home in place.Homes)
@@ -221,7 +287,7 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
                 if (Find(market, place, want).Any()) fit += want.Weight * home.Weight;
             }
         float pull = (.4f + .6f * (all > 0 ? fit / all : 0)) * (.6f + _fame / 100) * (_price < 0 ? 1.25f : _price > 0 ? .75f : 1);
-        _nextVisit = world.GameHours + (Testing ? 1 : 3.0 / busy * 1.6 / Math.Max(pull, .2f) * (.6 + .8 * Roll(world)));
+        _nextVisit = world.GameHours + (Testing ? 1 : 3.0 / busy * 1.6 / Math.Max(pull, .2f) / Math.Max(1 - _fear / 100, .1f) * (.6 + .8 * Roll(world)));
         if (place.Homes.Count > 0) Bring(world, place);
     }
 
@@ -322,7 +388,7 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
             
         }
         var place = Places(world).Find(p => p.Key == g.Place);
-        bool goHome = place is null || !_open || Walker.Alarm || spent > Longest;
+        bool goHome = place is null || !_open || population?._data is { } data && Grudge(world, data, g.Home.Faction) || Walker.Alarm || spent > Longest;
         foreach (var c in g.People)
         {
             if (c.Gone) continue;
@@ -383,7 +449,7 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
             Say(world, id, Roll(world) < .5f ? $"No {want.Name.ToLowerInvariant()}? Pity." : $"I was hoping for {want.Name.ToLowerInvariant()}.");
             return;
         }
-        var (grid, site, item, info) = found[Math.Min((int)(Roll(world) * found.Count), found.Count - 1)];
+        var (grid, site, item, info, spare) = found[Math.Min((int)(Roll(world) * found.Count), found.Count - 1)];
         var unit = item.WithQuantity(1);
         long normal = market.StackPrice(unit, false, Trader.None, world.Player.Faction);
         double most = Math.Max(normal * want.Factor, 1);
@@ -398,6 +464,7 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
             return;
         }
         int count = info.IsFood ? 1 + (int)(Roll(world) * 4) : ShopQuality.HasQuality(item.Type) || normal > 1000 ? 1 : 1 + (int)(Roll(world) * 4);
+        count = Math.Min(count, spare);
         int got = 0;
         string name = item.ShownName();
         while (got < count && item.Quantity > 0 && grid.Items.Contains(item) && g.Purse >= price)
@@ -475,18 +542,19 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
             foreach (var same in place.Homes.SelectMany(h => h.Wants.Select(w => (Home: h, Want: w))).GroupBy(w => w.Want.Name))
             {
                 var best = same.OrderByDescending(w => w.Want.Factor).First().Want;
-                lines.Add((best.Factor * same.Max(w => w.Want.Weight * w.Home.Weight), new WantLine(best.Name, (int)MathF.Round((best.Factor - 1) * 100), Find(market, place, best).Sum(f => f.Item.Quantity), best.Why)));
+                lines.Add((best.Factor * same.Max(w => w.Want.Weight * w.Home.Weight), new WantLine(best.Name, (int)MathF.Round((best.Factor - 1) * 100), Find(market, place, best).Sum(f => f.Count), best.Why)));
             }
             int here = _groups.Where(g => g.Place == place.Key).Sum(g => g.People?.Count(c => !c.Gone) ?? 0);
-            bool any = place.Stock.Any(s => s.Grid.Items.Any(ForSale));
+            bool any = Stocked(market, place);
             bool gate = _groups.Exists(g => g.Place == place.Key && g.Meet is not null);
-            string status = !_open ? "Closed" : !any ? "nothing for sale yet. Choose storage under \"What I sell\"" : here > 0 && gate ? "Customers can't get in, so they shop at the gate" : here > 0 ? here == 1 ? "1 customer right now" : $"{here} customers right now" : world.Hour is < OpenFrom or >= OpenTo ? $"Customers come from {OpenFrom}:00 to {OpenTo}:00" : "Waiting for customers";
-            string from = string.Join(", ", place.Homes.Where(h => h.Name.Length > 0).Select(h => $"{h.Name} ({h.Folk})"));
+            string status = !_open ? "Closed" : !any ? "nothing for sale yet. Look under \"What I sell\"" : here > 0 && gate ? "Customers can't get in, so they shop at the gate" : here > 0 ? here == 1 ? "1 customer right now" : $"{here} customers right now" : world.Hour is < OpenFrom or >= OpenTo ? $"Customers come from {OpenFrom}:00 to {OpenTo}:00" : "Waiting for customers";
+            string from = string.Join(", ", place.Homes.Where(h => h.Name.Length > 0 && !Grudge(world, data, h.Faction)).Select(h => $"{h.Name} ({h.Folk})"));
+            if (Region.Angry(world, data, place.At) is { Count: > 0 } angry) from += (from.Length > 0 ? ". " : "") + $"{string.Join(" and ", angry)} won't trade with you";
             places.Add(new PlaceView(place.Name, from, status, [.. lines.OrderByDescending(l => l.Order).Select(l => l.Line)]));
         }
-        Published = new ShopView(places, [.. _sales.Select(s => new SaleLine(When(world, s.Hour), s.Name, s.Count, s.Price, s.Who))], [.. Stores(world, market, me)],
+        Published = new ShopView(places, [.. _sales.Select(s => new SaleLine(When(world, s.Hour), s.Name, s.Count, s.Price, s.Who))], [.. Stores(world, market, me)], Goods(world, market, me), _weapons, _armour,
             string.Join(", ", _missed.OrderByDescending(m => m.Value).Take(4).Select(m => m.Key)),
-            _fame < 15 ? "Hardly anyone knows your shop" : _fame < 40 ? "A few people know your shop" : _fame < 70 ? "People talk about your shop" : "Everyone around knows your shop", _today, _total, _open, _price);
+            _fame < 15 ? "Hardly anyone knows your shop" : _fame < 40 ? "A few people know your shop" : _fame < 70 ? "People talk about your shop" : "Everyone around knows your shop", Trouble(world, data), _today, _total, _open, _price);
     }
 
     static string When(World world, double hour) => (long)(world.GameHours / 24) - (long)(hour / 24) is var days && days <= 0 ? $"{(int)(hour % 24):00}:{(int)(hour * 60 % 60):00}" : days == 1 ? "Yesterday" : $"{days} days ago";
@@ -505,12 +573,111 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
         return lines.OrderByDescending(l => l.Counter).ThenBy(l => l.Holds.Length == 0).ThenBy(l => l.Name, StringComparer.Ordinal).ThenBy(l => l.Site, StringComparer.Ordinal);
     }
 
+    List<GoodLine> Goods(World world, Market market, int me)
+    {
+        var lines = new Dictionary<string, GoodLine>();
+        foreach (var site in world.Buildings.All)
+        {
+            if (site.Owner != me || OwnStorage(world, site, me) is not { } storage) continue;
+            foreach (var item in storage.Items)
+            {
+                if (!ForSale(item) || item.LockedOn || item.IsLocked) continue;
+                string key = KeyOf(item);
+                lines[key] = lines.TryGetValue(key, out var line) ? line with { Count = line.Count + item.Quantity }
+                    : new GoodLine(key, ShopQuality.LabelWithGrade(item).Trim(), item.Quantity, _goods.ContainsKey(key), _goods.GetValueOrDefault(key), Old(item));
+            }
+        }
+        // Sold out, but still on the list
+        foreach (var (key, keep) in _goods)
+            if (!lines.ContainsKey(key) && key.LastIndexOf('|') is var cut and > 0 && market.Items.Info(key[..cut]) is { } info)
+                lines[key] = new GoodLine(key, world.ShownName("item", info.Id, info.Name), 0, true, keep, false);
+        return [.. lines.Values.OrderByDescending(l => l.On).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    // ---- What people think of you
+
+    static string NameOf(PopulationData data, int faction) => data.FactionRecord(faction).Name;
+
+    bool Grudge(World world, PopulationData data, int faction) => _grudges.TryGetValue(NameOf(data, faction), out double until) && until > world.GameHours;
+
+    // The game's own relations count as well: a town that dislikes you sends nobody
+    void Reputation(World world, PopulationData data)
+    {
+        if (world.GameHours >= _asked || _asked - world.GameHours > 2)
+        {
+            if (_asked >= 0) _fear = MathF.Max(0, _fear - .5f);
+            _asked = world.GameHours + 1;
+            _before.Clear();
+            _before.UnionWith(_peaceful);
+            _peaceful.Clear();
+            _peaceful.UnionWith(Region.Peaceful(world, data));
+            foreach (string over in _grudges.Where(g => g.Value <= world.GameHours).Select(g => g.Key).ToList()) _grudges.Remove(over);
+            if (_hurt.Count > 200) _hurt.Clear();
+        }
+        if (_news.Length == 0) return;
+        if (world.GameHours - _lastNews > 6)
+        {
+            world.PostAll(_news);
+            _lastNews = world.GameHours;
+        }
+        _news = "";
+    }
+
+    bool IsCustomer(CharacterId who) => _groups.Exists(g => g.People?.Exists(c => c.Id == who) == true);
+
+    public void Died(World world, in CharacterDeath death)
+    {
+        int me = world.Player.Faction;
+        var who = death.Victim;
+        if (death.Faction == me || death.Faction < 0) return;
+        // Bleeding to death after you knocked them out is on you too
+        bool hurt = _hurt.Remove(who, out bool wasCustomer), customer = wasCustomer || IsCustomer(who);
+        if (death.KillerFaction == me || hurt) Blame(world, death.Faction, customer, killed: true);
+        else if (customer)
+        {
+            // Not your fault, but nobody likes to walk to a shop where people die
+            _fear = MathF.Min(100, _fear + 8);
+            _news = "Shop: a customer died on the way to you. People are a bit more careful now.";
+            Log(world, $"customer died, fear {_fear:0}");
+        }
+    }
+
+    public void RelationChanged(World world, in RelationChange change)
+    {
+        var cause = change.Cause;
+        if (cause.Type != RelationCauseType.Deed || cause.Deed is not (RelationEventKind.Knockout or RelationEventKind.KnockoutMinor) || change.Towards != world.Player.Faction) return;
+        if (!world.Characters.TryResolveNext(cause.Actor, out int slot) || world.Characters.Cold(slot)?.Faction != world.Player.Faction) return;
+        bool customer = IsCustomer(cause.Target);
+        if (_hurt.TryAdd(cause.Target, customer)) Blame(world, change.Faction, customer, killed: false);
+    }
+
+    void Blame(World world, int faction, bool customer, bool killed)
+    {
+        // Whoever was your enemy already had it coming, as far as other people care
+        if (population?._data is not { } data || !_peaceful.Contains(faction) && !_before.Contains(faction)) return;
+        float much = (killed ? 20 : 8) * (customer ? 1.5f : 1);
+        _fear = MathF.Min(100, _fear + much);
+        _fame = MathF.Max(0, _fame - much / 2);
+        string name = NameOf(data, faction);
+        _grudges[name] = Math.Max(_grudges.GetValueOrDefault(name), world.GameHours + (killed ? GrudgeHours : GrudgeHours / 2));
+        _news = $"Shop: people heard {(killed ? "you killed" : "you attacked")} {(customer ? "a customer" : "someone who did nothing to you")}. {data.ShownFactionName(faction)} won't come for a while.";
+        Log(world, $"blame {name} customer {customer} killed {killed} fear {_fear:0} fame {_fame:0}");
+    }
+
+    string Trouble(World world, PopulationData data)
+    {
+        string fear = _fear >= 80 ? "People are afraid of you, so nobody comes" : _fear >= 40 ? "Word is out that you're dangerous. A lot of people stay away" : _fear >= 10 ? "Some people have heard you're dangerous" : "";
+        var angry = _grudges.Where(g => g.Value > world.GameHours).Select(g => (Faction: data.Factions.ToList().FindIndex(f => f.Name == g.Key), Days: (int)Math.Ceiling((g.Value - world.GameHours) / 24))).Where(g => g.Faction >= 0).Take(2)
+            .Select(g => $"{data.ShownFactionName(g.Faction)} won't come for {(g.Days == 1 ? "another day" : $"{g.Days} days")}");
+        return string.Join(". ", new[] { fear, string.Join(". ", angry) }.Where(s => s.Length > 0));
+    }
+
     // ---- Saving
 
     public void Write(Stream stream)
     {
         using var w = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
-        w.Write(1);
+        w.Write(2);
         w.Write(_open);
         w.Write(_price);
         w.Write(_fame);
@@ -523,13 +690,21 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
         foreach (var (name, count) in _missed) { w.Write(name); w.Write(count); }
         w.Write(_sales.Count);
         foreach (var s in _sales) { w.Write(s.Hour); w.Write(s.Record); w.Write(s.Name); w.Write(s.Count); w.Write(s.Price); w.Write(s.Who); }
+        w.Write(_weapons);
+        w.Write(_armour);
+        w.Write(_goods.Count);
+        foreach (var (key, keep) in _goods) { w.Write(key); w.Write(keep); }
+        w.Write(_fear);
+        w.Write(_grudges.Count);
+        foreach (var (name, until) in _grudges) { w.Write(name); w.Write(until); }
     }
 
     public void Read(Stream stream)
     {
         using var r = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
         Reset();
-        if (r.ReadInt32() != 1) return;
+        int version = r.ReadInt32();
+        if (version is < 1 or > 2) return;
         _open = r.ReadBoolean();
         _price = Math.Clamp(r.ReadInt32(), -1, 1);
         _fame = r.ReadSingle();
@@ -540,6 +715,12 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
         _roll = r.ReadInt32();
         for (int i = r.ReadInt32(); i > 0; i--) { string name = r.ReadString(); _missed[name] = r.ReadInt32(); }
         for (int i = r.ReadInt32(); i > 0; i--) _sales.Add(new Sale(r.ReadDouble(), r.ReadString(), r.ReadString(), r.ReadInt32(), r.ReadInt64(), r.ReadString()));
+        if (version < 2) return;
+        _weapons = r.ReadInt32();
+        _armour = r.ReadInt32();
+        for (int i = r.ReadInt32(); i > 0; i--) { string key = r.ReadString(); _goods[key] = r.ReadInt32(); }
+        _fear = r.ReadSingle();
+        for (int i = r.ReadInt32(); i > 0; i--) { string name = r.ReadString(); _grudges[name] = r.ReadDouble(); }
     }
 
     // For testing: MEITOU_SHOP_TEST=2 brings customers all the time and writes test.txt. 1 also sells everything in storage
@@ -561,7 +742,7 @@ sealed class ShopSystem(PopulationSystem? population, string mod, string folder)
         {
             Log(world, $"PLACE {place.Key} {place.Name} at {place.At}, {place.Sites.Count} storages, {data.BiomeGroupAt(new(place.At.X, place.At.Z))}");
             foreach (var home in HomesOf(world, data, trade.Market(world), place))
-                Log(world, $"HOME {home.Name} {home.Folk} {home.Weight}: {string.Join("; ", home.Wants.Select(w => $"{w.Name} {w.Factor:0.00} w{w.Weight} ({w.Why}) stock {Find(trade.Market(world), place, w).Sum(f => f.Item.Quantity)}"))}");
+                Log(world, $"HOME {home.Name} {home.Folk} {home.Weight}: {string.Join("; ", home.Wants.Select(w => $"{w.Name} {w.Factor:0.00} w{w.Weight} ({w.Why}) stock {Find(trade.Market(world), place, w).Sum(f => f.Count)}"))}");
         }
     }
 
