@@ -76,18 +76,19 @@ sealed partial class ShopSystem
             var near = places.Where(p => Walker.Flat(p.At, at) < ClerkRange).OrderBy(p => Walker.Flat(p.At, at)).ToList();
             if (c.Count > 0) Deliver(world, near, c, slot, cold);
             else if (c.From.Length > 0) Fetch(world, near, c, slot, cold);
-            else Look(world, near, c, at);
+            else Look(world, near, c, id, at);
         }
     }
 
-    void Look(World world, List<Place> near, Clerk c, Vector3 at)
+    void Look(World world, List<Place> near, Clerk c, CharacterId who, Vector3 at)
     {
         c.Until = world.Tick + RestTicks;
         c.Doing = near.Count == 0 ? "Too far from the counter" : "Nothing to bring right now";
         foreach (var place in near)
         {
             (string Key, float Fill, ItemInstance Item)? best = null;
-            foreach (var (grid, _) in place.Other)
+            var open = place.Other.FindAll(o => MayTake(world, who, o.Site));
+            foreach (var (grid, _) in open)
                 foreach (var item in grid.Items)
                 {
                     if (!Always(item)) continue;
@@ -101,7 +102,7 @@ sealed partial class ShopSystem
                     best = (key, fill, item);
                 }
             if (best is not { } goods) continue;
-            var from = place.Other.Where(o => CountOf(o.Grid, goods.Key) > 0).MinBy(o => Walker.Flat(o.Site.Position, at)).Site;
+            var from = open.Where(o => CountOf(o.Grid, goods.Key) > 0).MinBy(o => Walker.Flat(o.Site.Position, at)).Site;
             (c.Key, c.Name, c.From, c.To, c.Walk, c.Until) = (goods.Key, goods.Item.ShownName(), from.Id, ShelfFor(place, goods.Key, goods.Item).Id, new Walker(), 0);
             c.Doing = $"Getting {c.Name}";
             return;
@@ -112,13 +113,16 @@ sealed partial class ShopSystem
     static BuildSite ShelfFor(Place place, string key, ItemInstance item) =>
         place.Stock.Where(s => Fits(s.Grid, item)).OrderByDescending(s => CountOf(s.Grid, key) > 0).ThenBy(s => s.Grid.Items.Count).ThenBy(s => s.Site.Id, StringComparer.Ordinal).First().Site;
 
+    // Storage set to Forbidden for taking is left alone
+    static bool MayTake(World world, CharacterId who, BuildSite site) => world.StorageRank(who, site.Id, StorageUse.Take, null) != StoragePriority.Forbidden;
+
     // How many may go to the counter and still leave what you want to keep
     int Spare(Place place, string key) => place.Other.Sum(o => CountOf(o.Grid, key)) - _goods.GetValueOrDefault(key);
 
     void Fetch(World world, List<Place> near, Clerk c, int slot, CharacterCold cold)
     {
         var place = near.Find(p => p.Other.Exists(o => o.Site.Id == c.From) && p.Stock.Exists(s => s.Site.Id == c.To));
-        if (place is null || Spare(place, c.Key) <= 0 || place.Other.Find(o => o.Site.Id == c.From).Grid is not { } grid || grid.Items.Find(i => KeyOf(i) == c.Key && Always(i)) is null)
+        if (place is null || !MayTake(world, world.Characters.IdOf(slot), place.Other.Find(o => o.Site.Id == c.From).Site) || Spare(place, c.Key) <= 0 || place.Other.Find(o => o.Site.Id == c.From).Grid is not { } grid || grid.Items.Find(i => KeyOf(i) == c.Key && Always(i)) is null)
         {
             Drop(world, c, slot, cold);
             return;
