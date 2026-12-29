@@ -107,6 +107,9 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
         (_asked, _news, _lastNews) = (-1, "", -100);
         _cleaned = _told = false;
         _lost = 0;
+        // The first look at the towns around you is slow, so it's done while the game loads and not when you open the window
+        try { Publish(world); }
+        catch (Exception) { }       // the window asks again when it opens
         _next = 0;
         Published = ShopView.Empty;
     }

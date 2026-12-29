@@ -13,6 +13,7 @@ public sealed class ShopMod : IMod
 
     public void Initialize(ModContext context)
     {
+        Look.Warm();
         context.AddSettings(Settings);
         context.RegisterCommand("shop.do", new ShopCodec());
         context.RegisterCommand("shop.clerk", new ClerkCodec());
