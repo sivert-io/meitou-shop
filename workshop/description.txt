@@ -1,5 +1,5 @@
 [h1]Shop[/h1]
-[b]Early version.[/b] It's been tested in the game, but nobody has played with it for long yet. If something is off, or you want it to work differently, leave a comment.
+[b]Early Alpha.[/b] It's been tested in the game, but nobody has played with it for long yet. If something is off, or you want it to work differently, leave a comment.
 
 You have more bread, swords and armour than you'll ever use. So you load up a couple of people and walk to town. The shop runs out of money after three things, and you carry the rest home again.
 

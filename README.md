@@ -4,7 +4,7 @@
 
 Sell from your own base. People from the towns near you come and buy.
 
-> **Early version.** It's been tested in the game, but nobody has played with it for long yet. If something is off, or you want it to work differently, [open an issue](https://github.com/sivert-io/meitou-shop/issues).
+> **Early Alpha.** It's been tested in the game, but nobody has played with it for long yet. If something is off, or you want it to work differently, [open an issue](https://github.com/sivert-io/meitou-shop/issues).
 
 | | |
 |---|---|
