@@ -1,7 +1,52 @@
 [h1]Shop[/h1]
-Set up a shop in your own base and get customers from the region.
+[b]Early version.[/b] I've tested it in the game, but it hasn't been played much yet. If something is off, or you want it to work differently, leave a comment.
 
-[b]Needs [url=https://github.com/VlcekM/MeitouClient]Meitou[/url][/b], the open-source Kenshi client. Tested on Meitou TODO.
+You have more bread, swords and armour than you'll ever use. So you load up a couple of people and walk to town. The shop runs out of money after three things, and you carry the rest home again.
+
+With Shop, people from the towns near you walk to your base instead. They buy what's in your shop counter and go home. Nobody goes through your storage.
+[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_1_wanted.jpg[/img]
+
+[b]Needs [url=https://github.com/VlcekM/MeitouClient]Meitou[/url] 0.51.0 or newer[/b], the open-source Kenshi client. Tested on Meitou 0.53.0.
+
+[hr][/hr]
+
+[h2]Features[/h2]
+[list]
+[*][b]Every place wants something else.[/b] The Shek want weapons and meat. People from the United Cities pay well for sake and luxury goods. The Holy Nation wants bread and books.
+[*][b]Towns run out of things.[/b] Every few days the towns near you run short of something. Have it in the counter, and they pay a lot more than normal.
+[*][b]People talk.[/b] When customers get what they came for, more of them come next time. When they go home with nothing, fewer do.
+[*][b]Kill a customer, lose the rest.[/b] Kill someone who did nothing to you, and their people stay away for a month. Knock them out, and it's two weeks.
+[*][b]Friends come more often.[/b] Towns that like you send more people. Towns that dislike you send fewer or none.
+[*][b]Water sells in the desert.[/b] Build somewhere dry, and people pay extra for water.
+[/list]
+
+[hr][/hr]
+
+[h2]How to use it[/h2]
+[h3]1. Build a shop counter[/h3]
+Build a [b]Shop Counter[/b] inside one of your buildings. That's the only thing customers buy from.
+
+[h3]2. Open the shop window[/h3]
+Click [b]Mods[/b] above the command dock in the bottom right, and then [b]Shop[/b].
+[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_2_menu.jpg[/img]
+
+[h3]3. Choose what you sell[/h3]
+Tick things under [b]What I sell[/b]. [b]Keep[/b] is how many always stay in storage. Pick a grade at the top, and all your weapons or armour of that grade or worse are for sale too.
+[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_3_sell.jpg[/img]
+
+[h3]4. Pick a clerk[/h3]
+Tick someone under [b]Clerks[/b], or right-click them and choose [b]Make shop clerk[/b]. They carry goods from your storage to the counter, and do their other jobs between trips. You can fill the counter yourself too. Everything in it is for sale.
+[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_4_clerks.jpg[/img]
+
+[h3]5. See what they're after[/h3]
+[b]What they want[/b] shows what people around you pay extra for, and why. Everyone buys food, so that's an easy place to start. That's the picture at the top.
+
+[h3]6. Set your prices[/h3]
+Pick [b]Low[/b], [b]Normal[/b] or [b]High[/b] at the bottom. Low prices bring more people, high prices scare some away. Click [b]Shop open[/b] to close for a while.
+
+[h3]7. Count the money[/h3]
+[b]Sold[/b] shows who bought what, and what you made today and in all.
+[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_5_sold.jpg[/img]
 
 [hr][/hr]
 
@@ -16,23 +61,14 @@ Set up a shop in your own base and get customers from the region.
 
 [hr][/hr]
 
-[h2]Features[/h2]
-[list]
-[*][b]TODO what it does.[/b] TODO one or two short sentences.
-[/list]
-
-[hr][/hr]
-
-[h2]How to use it[/h2]
-[h3]1. TODO first step[/h3]
-TODO say where to click, with the button name in [b]bold[/b].
-[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/TODO.png[/img]
-
-[hr][/hr]
-
 [h2]Good to know[/h2]
 [list]
-[*]TODO limits, and what to do before removing the mod.
+[*]It needs the Meitou interface, not the classic one.
+[*]Customers come between 7:00 and 21:00. Keep the gate and the door unlocked during the day, or they can't get to the counter.
+[*]The game's own [b]Shop stock[/b] button sells straight from storage. The mod turns that off, so only the counter sells.
+[*]Clerks skip storage you've set to Forbidden for taking.
+[*]Killing your enemies is fine. Only people who weren't your enemies count.
+[*]How many customers come, how rich they are and how much goes in the counter is in the game's mod settings.
 [/list]
 
 [hr][/hr]
@@ -40,7 +76,9 @@ TODO say where to click, with the button name in [b]bold[/b].
 [h2]Something not working?[/h2]
 [list]
 [*]Check that the mod is on in the launcher, and that you started with [b]Main menu[/b], not Continue.
-[*]TODO the button or menu people won't find, and what it needs before it shows.
+[*]Is nobody coming? Check that there's something in the counter, that the shop is open, and that it's between 7:00 and 21:00.
+[*]Do they leave without buying? Look under [b]What they want[/b]. It may not be in the counter.
+[*]Is the counter empty? Pick a clerk, and tick something under [b]What I sell[/b].
 [*]Still stuck? Leave a comment with your Meitou version and what you see. A screenshot helps a lot. You can also [url=https://github.com/sivert-io/meitou-shop/issues]report it on GitHub[/url].
 [/list]
 
@@ -48,29 +86,18 @@ TODO say where to click, with the button name in [b]bold[/b].
 
 [h2]My other mods[/h2]
 Each mod works on its own. [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3861093187]Get them all in one collection.[/url]
-
-[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3859914578][img]https://raw.githubusercontent.com/sivert-io/meitou-work-manager/main/images/banner.jpg[/img][/url]
-[b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3859914578]Meitou Work Manager[/url][/b]: Puts everyone in your base on the job they're best at.
-
-[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3859914152][img]https://raw.githubusercontent.com/sivert-io/meitou-alt-overview/main/images/banner.jpg[/img][/url]
-[b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3859914152]Meitou Alt Overview[/url][/b]: Hold Alt to see what every farm and machine is doing.
-
-[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3859914666][img]https://raw.githubusercontent.com/sivert-io/meitou-recruit/main/images/banner.jpg[/img][/url]
-[b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3859914666]Meitou Recruit[/url][/b]: Pay people to join, or turn your prisoners into recruits.
-
-[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589227][img]https://raw.githubusercontent.com/sivert-io/meitou-item-finder/main/images/banner.jpg[/img][/url]
-[b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589227]Meitou Item Finder[/url][/b]: Type a name, and every chest, machine and person that has it lights up.
-
-[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589337][img]https://raw.githubusercontent.com/sivert-io/meitou-alarm-bell/main/images/banner.jpg[/img][/url]
-[b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589337]Meitou Alarm Bell[/url][/b]: Ring a bell when raiders come. Fighters take their posts, everyone else hides.
-
-[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589442][img]https://raw.githubusercontent.com/sivert-io/meitou-raid-warning/main/images/banner.jpg[/img][/url]
-[b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589442]Meitou Raid Warning[/url][/b]: See who's coming to your base, how many they are and when they get there.
-
-[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589554][img]https://raw.githubusercontent.com/sivert-io/meitou-auto-equip/main/images/banner.jpg[/img][/url]
-[b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589554]Meitou Auto Equip[/url][/b]: One click, and everyone puts on the best gear you own.
+[list]
+[*][b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3859914578]Meitou Work Manager[/url][/b]: Puts everyone in your base on the job they're best at.
+[*][b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3859914152]Meitou Alt Overview[/url][/b]: Hold Alt to see what every farm and machine is doing.
+[*][b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3859914666]Meitou Recruit[/url][/b]: Pay people to join, or turn your prisoners into recruits.
+[*][b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589227]Meitou Item Finder[/url][/b]: Type a name, and every chest, machine and person that has it lights up.
+[*][b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589337]Meitou Alarm Bell[/url][/b]: Ring a bell when raiders come. Fighters take their posts, everyone else hides.
+[*][b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589442]Meitou Raid Warning[/url][/b]: See who's coming to your base, how many they are and when they get there.
+[*][b][url=https://steamcommunity.com/sharedfiles/filedetails/?id=3863589554]Meitou Auto Equip[/url][/b]: One click, and everyone puts on the best gear you own.
+[/list]
 
 [hr][/hr]
 
-Full guide and source: [url=https://github.com/sivert-io/meitou-shop]github.com/sivert-io/meitou-shop[/url]
+Guide with pictures: [url=https://mods.sivert.io/shop]mods.sivert.io/shop[/url]
+Source: [url=https://github.com/sivert-io/meitou-shop]github.com/sivert-io/meitou-shop[/url]
 Unofficial. The Meitou team didn't make it and doesn't endorse it.

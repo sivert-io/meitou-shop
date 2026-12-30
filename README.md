@@ -2,14 +2,20 @@
 
 # Meitou Shop
 
-Set up a shop in your own base and get customers from the region.
+Sell from your own base. People from the towns near you come and buy.
+
+> **Early version.** I've tested it in the game, but it hasn't been played much yet. If something is off, or you want it to work differently, [open an issue](https://github.com/sivert-io/meitou-shop/issues).
 
 | | |
 |---|---|
-| **Tested on** | Meitou TODO |
+| **Website** | [mods.sivert.io/shop](https://mods.sivert.io/shop) |
+| **Needs** | Meitou 0.51.0 or newer |
+| **Tested on** | Meitou 0.53.0 |
 | **License** | [PolyForm Noncommercial 1.0.0](LICENSE.md) |
 
 An unofficial community mod for [Meitou](https://github.com/VlcekM/MeitouClient), the open-source Kenshi client. The Meitou team didn't make it and doesn't endorse it.
+
+![What people from the towns around you want, and how much extra they pay](images/sh_1_wanted.jpg)
 
 ## Install
 
@@ -41,18 +47,49 @@ Needs the .NET 11 SDK. Run `.\build.ps1`. It builds the mod and copies it to Ken
 
 ## How to use it
 
-**1. TODO first step.** TODO say where to click.
+**1. Build a shop counter.** Build a **Shop Counter** inside one of your buildings. That's the only thing customers buy from.
 
-![TODO what the picture shows](images/TODO.png)
+**2. Open the shop window.** Click **Mods** above the command dock in the bottom right, and then **Shop**.
+
+![Shop in the Mods menu](images/sh_2_menu.jpg)
+
+**3. Choose what you sell.** Tick things under **What I sell**. **Keep** is how many always stay in storage. Pick a grade at the top, and all your weapons or armour of that grade or worse are for sale too.
+
+![Things ticked for sale, and how many of each stay in storage](images/sh_3_sell.jpg)
+
+**4. Pick a clerk.** Tick someone under **Clerks**, or right-click them and choose **Make shop clerk**. They carry goods from your storage to the counter, and do their other jobs between trips. You can fill the counter yourself too. Everything in it is for sale.
+
+![Two people are clerks](images/sh_4_clerks.jpg)
+
+**5. See what they're after.** **What they want** shows what people around you pay extra for, and why. Everyone buys food, so that's an easy place to start. That's the picture at the top.
+
+**6. Set your prices.** Pick **Low**, **Normal** or **High** at the bottom. Low prices bring more people, high prices scare some away. Click **Shop open** to close for a while.
+
+**7. Count the money.** **Sold** shows who bought what, and what you made today and in all.
+
+![What was sold, who bought it and for how much](images/sh_5_sold.jpg)
 
 ## Good to know
 
-- TODO limits, and what to do before removing the mod.
+- Every place wants something else. The Shek want weapons and meat. People from the United Cities pay well for sake and luxury goods. The Holy Nation wants bread and books.
+- Towns run out of things. Every few days the towns near you run short of something. Have it in the counter, and they pay a lot more than normal.
+- People talk. When customers get what they came for, more of them come next time. When they go home with nothing, fewer do.
+- Kill a customer, lose the rest. Kill someone who did nothing to you, and their people stay away for a month. Knock them out, and it's two weeks.
+- Friends come more often. Towns that like you send more people. Towns that dislike you send fewer or none.
+- Water sells in the desert. Build somewhere dry, and people pay extra for water.
+- It needs the Meitou interface, not the classic one.
+- Customers come between 7:00 and 21:00. Keep the gate and the door unlocked during the day, or they can't get to the counter.
+- The game's own **Shop stock** button sells straight from storage. The mod turns that off, so only the counter sells.
+- Clerks skip storage you've set to Forbidden for taking.
+- Killing your enemies is fine. Only people who weren't your enemies count.
+- How many customers come, how rich they are and how much goes in the counter is in the game's mod settings.
 
 ## Something not working?
 
 - Check that the mod is on in the launcher, and that you started with **Main menu**, not **Continue**.
-- TODO the button or menu people won't find, and what it needs before it shows.
+- Is nobody coming? Check that there's something in the counter, that the shop is open, and that it's between 7:00 and 21:00.
+- Do they leave without buying? Look under **What they want**. It may not be in the counter.
+- Is the counter empty? Pick a clerk, and tick something under **What I sell**.
 - Still stuck? [Open an issue](https://github.com/sivert-io/meitou-shop/issues) with your Meitou version and what you see. A screenshot helps a lot.
 
 <details>
@@ -69,7 +106,7 @@ Needs the .NET 11 SDK. Run `.\build.ps1`. It builds the mod and copies it to Ken
 
 ## My other mods
 
-Each mod works on its own. [Get them all in one collection.](https://steamcommunity.com/sharedfiles/filedetails/?id=3861093187)
+Each mod works on its own. [Get them all in one collection.](https://steamcommunity.com/sharedfiles/filedetails/?id=3861093187) Or see them all at [mods.sivert.io](https://mods.sivert.io).
 
 [![Meitou Work Manager](https://raw.githubusercontent.com/sivert-io/meitou-work-manager/main/images/banner.jpg)](https://github.com/sivert-io/meitou-work-manager)
 
