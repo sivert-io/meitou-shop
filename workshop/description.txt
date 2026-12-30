@@ -9,6 +9,7 @@ With Shop, people from the towns near you walk to your base instead. They buy wh
 
 [img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_1_wanted.jpg[/img]
 
+[url=https://mods.sivert.io/shop][img]https://raw.githubusercontent.com/sivert-io/meitou-work-manager/main/images/guide.jpg[/img][/url]
 [b]For more details, pictures and help, visit [url=https://mods.sivert.io/shop]mods.sivert.io/shop[/url][/b]
 
 [hr][/hr]
