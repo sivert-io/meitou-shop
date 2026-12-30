@@ -84,7 +84,7 @@ sealed class ShopUi : IUiExtension
 
     public void Register(UiRegistration registration) => registration.AddMenuVerbs(context =>
     {
-        if (context.Target.Kind != UiMenuTargetKind.Character || context.Target.Character is not { IsPlayer: true, Imprisoned: false, Animal: false } person || person.Body is { Dead: true }) return [];
+        if (context.Target.Kind != UiMenuTargetKind.Character || context.Target.Character is not { IsPlayer: true, Imprisoned: false, Animal: false } person || person.Body is { Dead: true } || Walker.OnTheirOwn.Contains(person.Id)) return [];
         bool on = ShopSystem.PublishedClerks.ContainsKey(person.LastingId.Value);
         return [new UiMenuVerb(on ? "Stop being shop clerk" : "Make shop clerk", () => context.Enqueue(new ClerkCommand(person.Id, !on) { Tick = context.Tick }))];
     });

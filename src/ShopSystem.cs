@@ -156,6 +156,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
 
     public void SlowWorld(World world)
     {
+        if (world.Tick % 60 == 0) Walker.Note(world);
         if (population?._data is not { } data || world.SystemOf<TradeSystem>() is not { } trade) return;
         Test(world);
         if (!_cleaned) Clean(world);
