@@ -1,96 +1,53 @@
 [h1]Shop[/h1]
-[b]Early Alpha.[/b] It's been tested in the game, but nobody has played with it for long yet. If something is off, or you want it to work differently, leave a comment.
+[b]Early Alpha.[/b] If something is off, or you want it to work differently, leave a comment.
 
-You have more bread, swords and armour than you'll ever use. So you load up a couple of people and walk to town. The shop runs out of money after three things, and you carry the rest home again.
+You have more bread, swords and armour than you'll ever use. So you load up a couple of people and walk to town, and the shop runs out of money after three things.
 
-With Shop, people from the towns near you walk to your base instead. They buy what's in your shop counter and go home. Nobody goes through your storage.
-[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_1_wanted.jpg[/img]
+With Shop, people from the towns near you walk to your base instead. They buy what's in your shop counter and go home.
 
 [b]Needs [url=https://github.com/VlcekM/MeitouClient]Meitou[/url] 0.51.0 or newer[/b], the open-source Kenshi client. Tested on Meitou 0.59.2.
 
+[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_1_wanted.jpg[/img]
+
+[b]For more details, pictures and help, visit [url=https://mods.sivert.io/shop]mods.sivert.io/shop[/url][/b]
+
 [hr][/hr]
 
-[h2]Features[/h2]
+[h2]What it does[/h2]
 [list]
-[*][b]Every place wants something else.[/b] The Shek want weapons and meat. People from the United Cities pay well for sake and luxury goods. The Holy Nation wants bread and books.
-[*][b]Towns run out of things.[/b] Every few days the towns near you run short of something. Have it in the counter, and they pay a lot more than normal.
-[*][b]People talk.[/b] When customers get what they came for, more of them come next time. When they go home with nothing, fewer do.
-[*][b]Kill a customer, lose the rest.[/b] Kill someone who did nothing to you, and their people stay away for a month. Knock them out, and it's two weeks.
-[*][b]Friends come more often.[/b] Towns that like you send more people. Towns that dislike you send fewer or none.
-[*][b]Water sells in the desert.[/b] Build somewhere dry, and people pay extra for water.
+[*][b]Every place wants something else.[/b] The Shek want weapons and meat. The Holy Nation wants bread and books.
+[*][b]Towns run out of things.[/b] Have it in the counter, and they pay a lot more than normal.
+[*][b]People talk.[/b] Happy customers bring more. When they go home with nothing, fewer come.
+[*][b]Kill a customer, lose the rest.[/b] Their people stay away for a month.
 [/list]
 
+[h2]How to start[/h2]
+Build a [b]Shop Counter[/b] inside one of your buildings. Then click [b]Mods[/b] above the command dock in the bottom right and pick [b]Shop[/b], tick what you want to sell, and pick a clerk to carry it.
+
+Customers come between 7:00 and 21:00. Keep the gate and the door unlocked, or they can't get in. It needs the Meitou interface, not the classic one.
+
 [hr][/hr]
 
-[h2]How to use it[/h2]
-[h3]1. Build a shop counter[/h3]
-Build a [b]Shop Counter[/b] inside one of your buildings. That's the only thing customers buy from.
-
-[h3]2. Open the shop window[/h3]
-Click [b]Mods[/b] above the command dock in the bottom right, and then [b]Shop[/b].
-[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_2_menu.jpg[/img]
-
-[h3]3. Choose what you sell[/h3]
-Tick things under [b]What I sell[/b]. [b]Keep[/b] is how many always stay in storage. Pick a grade at the top, and all your weapons or armour of that grade or worse are for sale too.
-[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_3_sell.jpg[/img]
-
-[h3]4. Pick a clerk[/h3]
-Tick someone under [b]Clerks[/b], or right-click them and choose [b]Make shop clerk[/b]. They carry goods from your storage to the counter, and do their other jobs between trips. You can fill the counter yourself too. Everything in it is for sale.
-[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_4_clerks.jpg[/img]
-
-[h3]5. See what they're after[/h3]
-[b]What they want[/b] shows what people around you pay extra for, and why. Everyone buys food, so that's an easy place to start. That's the picture at the top.
-
-[h3]6. Set your prices[/h3]
-Pick [b]Low[/b], [b]Normal[/b] or [b]High[/b] at the bottom. Low prices bring more people, high prices scare some away. Click [b]Shop open[/b] to close for a while.
-
-[h3]7. Count the money[/h3]
-[b]Sold[/b] shows who bought what, and what you made today and in all.
-[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/sh_5_sold.jpg[/img]
+[h2]Works with[/h2]
+[list]
+[*][b]My other mods:[/b] all twelve work together. Each one works on its own too.
+[*][b]Fiefdom:[/b] a counter that a townsperson runs belongs to them. This mod only uses your other counters, so build one more for your own shop.
+[/list]
+Tested with Fiefdom 1.1.1. Does something clash with another mod? Tell me in a comment, and I'll look at it.
 
 [hr][/hr]
 
 [h2]Install[/h2]
 [olist]
 [*]Get [url=https://github.com/VlcekM/MeitouClient]Meitou[/url] if you don't have it. This mod does nothing in normal Kenshi.
-[*]Subscribe here.
-[*]Turn on [b]Shop[/b] in the Meitou launcher's mod list.
-[*]Click [b]Main menu[/b] in the launcher and load your save from there. Don't use Continue the first time: it loads the mods your save was made with, so this one won't be on.
+[*]Subscribe here, and turn on [b]Shop[/b] in the Meitou launcher's mod list.
+[*]Click [b]Main menu[/b] in the launcher and load your save from there. Don't use Continue the first time, or the mod won't be on.
 [/olist]
-[img]https://raw.githubusercontent.com/sivert-io/meitou-shop/main/images/launcher.jpg[/img]
+
+Still not working? Look at [url=https://mods.sivert.io/shop]the mod's page[/url], or leave a comment with your Meitou version and what you see.
 
 [hr][/hr]
-
-[h2]Good to know[/h2]
-[list]
-[*]It needs the Meitou interface, not the classic one.
-[*]Customers come between 7:00 and 21:00. Keep the gate and the door unlocked during the day, or they can't get to the counter.
-[*]The game's own [b]Shop stock[/b] button sells straight from storage. The mod turns that off, so only the counter sells.
-[*]Clerks skip storage you've set to Forbidden for taking.
-[*]Killing your enemies is fine. Only people who weren't your enemies count.
-[*]How many customers come, how rich they are and how much goes in the counter is in the game's mod settings.
-[/list]
-
-[hr][/hr]
-
-[h2]Something not working?[/h2]
-[list]
-[*]Check that the mod is on in the launcher, and that you started with [b]Main menu[/b], not Continue.
-[*]Is nobody coming? Check that there's something in the counter, that the shop is open, and that it's between 7:00 and 21:00.
-[*]Do they leave without buying? Look under [b]What they want[/b]. It may not be in the counter.
-[*]Is the counter empty? Pick a clerk, and tick something under [b]What I sell[/b].
-[*]Still stuck? Leave a comment with your Meitou version and what you see. A screenshot helps a lot. You can also [url=https://github.com/sivert-io/meitou-shop/issues]report it on GitHub[/url].
-[/list]
-
-[hr][/hr]
-
-[h2]My other mods[/h2]
-Each mod works on its own. [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3861093187]See them all in one collection.[/url]
 
 [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3861093187][img]https://raw.githubusercontent.com/sivert-io/meitou-work-manager/main/images/collection.jpg[/img][/url]
-
-[hr][/hr]
-
-Guide with pictures: [url=https://mods.sivert.io/shop]mods.sivert.io/shop[/url]
-Source: [url=https://github.com/sivert-io/meitou-shop]github.com/sivert-io/meitou-shop[/url]
+[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3861093187]All my mods in one collection[/url] - [url=https://github.com/sivert-io/meitou-shop]Source code[/url]
 Unofficial. The Meitou team didn't make it and doesn't endorse it.

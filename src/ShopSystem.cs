@@ -201,9 +201,12 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
         int me = world.Player.Faction;
         var places = new SortedDictionary<string, Place>(StringComparer.Ordinal);
         var storage = new List<(Inventory Grid, BuildSite Site, int Town)>();
+        // A counter that a townsperson of the Fiefdom mod runs has its own goods and customers, and a box it burns things in isn't storage
+        var theirs = Town.Shops(world);
+        theirs.UnionWith(Town.Burning(world));
         foreach (var site in world.Buildings.All)
         {
-            if (site.Owner != me) continue;
+            if (site.Owner != me || theirs.Contains(site.Id)) continue;
             int town = TownLookup.MemberKey(world.Buildings, site);
             if (PlayerShops.CounterOf(world, site, me) is not { } counter)
             {

@@ -83,6 +83,7 @@ Needs the .NET 11 SDK. Run `.\build.ps1`. It builds the mod and copies it to Ken
 - Clerks skip storage you've set to Forbidden for taking.
 - Killing your enemies is fine. Only people who weren't your enemies count.
 - How many customers come, how rich they are and how much goes in the counter is in the game's mod settings.
+- Works with the Fiefdom mod. A counter that a townsperson runs belongs to them, so build one more for your own shop.
 
 ## Something not working?
 
