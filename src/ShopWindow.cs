@@ -47,7 +47,7 @@ sealed class ShopWindow(ModContext context)
         ShopSystem.Wanted = context.Interface.IsWindowOpen(Id);
         if (!ShopSystem.Wanted) _broken = false;
         // The simulation's own turns don't come while paused
-        if (ShopSystem.Wanted && frame.Paused && Environment.TickCount64 - _asked > 500)
+        if (ShopSystem.Wanted && Coop.Due(frame.Paused, _asked, 500))
         {
             _asked = Environment.TickCount64;
             Send(Do.Refresh);

@@ -17,7 +17,7 @@ using Meitou.Simulation.Trading;
 namespace Shop;
 
 // Brings customers to your shop. They walk in from outside, look for what people want where they live, pay with their own money and go home
-sealed partial class ShopSystem(PopulationSystem? population, string mod, string folder) : ITickSystem, IModSaveData, IWorldReady, IPausedCommandHandler, ICharacterDeathObserver, IRelationChangeObserver
+sealed partial class ShopSystem(PopulationSystem? population, string mod, string folder) : ITickSystem, IModSaveData, IWorldReady, IPausedCommandHandler, ICharacterDeathObserver, IRelationChangeObserver, ISnapshotSource
 {
     const long ShowEveryMs = 500;
     const int LookEvery = 60, KnowFor = 30 * 60;            // how often new customers are thought about, and how long the wants are remembered
@@ -95,6 +95,11 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
     double _lastNews = -100;
     long _next;
 
+    object? ISnapshotSource.Publish(World world) => Coop<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>.Send((Published, PublishedClerks, Walker.OnTheirOwn));
+
+    // On a player's side of a shared game
+    internal static void Receive(WorldSnapshot snapshot) => Coop<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>.Receive(snapshot, got => (Published, PublishedClerks, Walker.OnTheirOwn) = got);
+
     public void Ready(World world, bool fromSave)
     {
         if (!fromSave) Reset();
@@ -137,6 +142,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
                 continue;
             }
             if (command is not ShopCommand shop) continue;
+            if (shop.What == Do.Refresh) Coop.Ask(world);
             ours = true;
             switch (shop.What)
             {
@@ -170,7 +176,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
                 if (!Step(world, market, _groups[i])) _groups.RemoveAt(i);
             if (world.Tick % LookEvery == 0) Invite(world, data, market);
         }
-        if (Wanted && Environment.TickCount64 >= _next) Publish(world);
+        if ((Wanted || Coop.Asked) && Environment.TickCount64 >= _next) Publish(world);
     }
 
     // Customers from before a load have lost their thread, so new ones come instead

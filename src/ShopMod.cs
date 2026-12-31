@@ -18,7 +18,9 @@ public sealed class ShopMod : IMod
         context.RegisterCommand("shop.do", new ShopCodec());
         context.RegisterCommand("shop.clerk", new ClerkCodec());
         context.AddUi(new ShopUi());
+        context.RegisterSnapshotExtra("shop.view", new SharedCodec<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>());
         context.AddSystem("shop", build => new ShopSystem(build.Find<PopulationSystem>(), context.Id, context.Folder), SystemAnchor.End);
+        context.AddFrame(frame => ShopSystem.Receive(frame.Snapshot));
         var window = new ShopWindow(context);
         window.Register();
         context.AddFrame(window.Frame);
