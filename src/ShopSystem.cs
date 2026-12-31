@@ -650,9 +650,12 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
 
     // ---- What people think of you
 
-    static string NameOf(PopulationData data, int faction) => data.FactionRecord(faction).Name;
+    // The English name, so a grudge lasts when the game's language changes
+    static string NameOf(PopulationData data, int faction) => data.FactionRecord(faction).BaseName;
 
-    bool Grudge(World world, PopulationData data, int faction) => _grudges.TryGetValue(NameOf(data, faction), out double until) && until > world.GameHours;
+    // Saves from before 0.1.2 have the translated name
+    bool Grudge(World world, PopulationData data, int faction) =>
+        Math.Max(_grudges.GetValueOrDefault(NameOf(data, faction)), _grudges.GetValueOrDefault(data.FactionRecord(faction).Name)) > world.GameHours;
 
     // The game's own relations count as well: a town that dislikes you sends nobody
     void Reputation(World world, PopulationData data)
@@ -721,7 +724,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
     string Trouble(World world, PopulationData data)
     {
         string fear = _fear >= 80 ? "People are afraid of you, so nobody comes" : _fear >= 40 ? "Word is out that you're dangerous. A lot of people stay away" : _fear >= 10 ? "Some people have heard you're dangerous" : "";
-        var angry = _grudges.Where(g => g.Value > world.GameHours).Select(g => (Faction: data.Factions.ToList().FindIndex(f => f.Name == g.Key), Days: (int)Math.Ceiling((g.Value - world.GameHours) / 24))).Where(g => g.Faction >= 0).Take(2)
+        var angry = _grudges.Where(g => g.Value > world.GameHours).Select(g => (Faction: data.Factions.ToList().FindIndex(f => f.BaseName == g.Key || f.Name == g.Key), Days: (int)Math.Ceiling((g.Value - world.GameHours) / 24))).Where(g => g.Faction >= 0).Take(2)
             .Select(g => $"{data.ShownFactionName(g.Faction)} won't come for {(g.Days == 1 ? "another day" : $"{g.Days} days")}");
         return string.Join(". ", new[] { fear, string.Join(". ", angry) }.Where(s => s.Length > 0));
     }
@@ -799,7 +802,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
         if (population?._data is not { } data || world.SystemOf<TradeSystem>() is not { } trade) return;
         // What people want around a few towns far from each other
         if (Environment.GetEnvironmentVariable("MEITOU_SHOP_TEST") == "1")
-            foreach (var site in data.Sites.Where(s => s.Town.Name is "Squin" or "Stack" or "Heft" or "Shark" or "Black Desert City" or "Mourn" or "Flats Lagoon" or "Mongrel" or "Hive Village" or "Catun"))
+            foreach (var site in data.Sites.Where(s => data.Db.Find(s.Town.Id)?.BaseName is "Squin" or "Stack" or "Heft" or "Shark" or "Black Desert City" or "Mourn" or "Flats Lagoon" or "Mongrel" or "Hive Village" or "Catun"))
                 Log(world, $"NEAR {site.Town.Name}: {string.Join(" / ", Region.Around(world, data, trade.Market(world), site.Position).Select(h => $"{h.Name} ({h.Folk}) {string.Join(", ", h.Wants.Where(w => w.Factor >= 1.2f).Select(w => $"{w.Name} {w.Factor:0.0}"))}"))}");
         foreach (var place in Places(world))
         {

@@ -62,6 +62,7 @@ static class Region
     static readonly People Village = new(["1207-gamedata.base", "2206-gamedata.base"], .7f, Any("Building goods", 1.3f, 1.5f, "Building Material", "Steel bars", "Iron Plates"), Item("Fabrics", 1.3f, 1), Any("Tools", 1.3f, 1, "Wrench", "Hacksaw", "Lantern"));
     static readonly People Road = new(Drifter, .7f, Item("Cactus Rum", 1.2f, 1), Any("Water", 1.2f, .8f, "Water", "Water Jug"), Item("Sleeping Bag", 1.3f, .6f));
 
+    // By their English names, which the game keeps as BaseName in every language
     static readonly Dictionary<string, People> Factions = new()
     {
         ["The Holy Nation"] = Holy, ["United Cities"] = Empire, ["Traders Guild"] = Empire, ["Slave Traders"] = Empire, ["Imperial Lords"] = Empire, ["Empire Peasants"] = Village, ["Rebel Farmers"] = Village,
@@ -82,19 +83,19 @@ static class Region
         int player = world.Player.Faction;
         var towns = data.Sites.Where(s => s.Town.Type is TownType.Town or TownType.Village or TownType.Outpost or TownType.Military or TownType.SlaveCamp && s.Buildings.Count > 2)
             .Select(s => (Site: s, Faction: data.FactionOfSite(s.Index), Far: Vector2.Distance(new(s.Position.X, s.Position.Z), new(at.X, at.Z))))
-            .Where(t => t.Faction >= 0 && !data.IsPlayerFaction(world, t.Faction) && Factions.ContainsKey(data.FactionRecord(t.Faction).Name) && data.Relations.Get(t.Faction, player) > -20 && data.Relations.Get(player, t.Faction) > -20)
+            .Where(t => t.Faction >= 0 && !data.IsPlayerFaction(world, t.Faction) && Factions.ContainsKey(data.FactionRecord(t.Faction).BaseName) && data.Relations.Get(t.Faction, player) > -20 && data.Relations.Get(player, t.Faction) > -20)
             .OrderBy(t => t.Far).ThenBy(t => t.Site.Index).ToList();
         var near = towns.Where(t => t.Far < Near).DistinctBy(t => t.Faction).Take(MostTowns).ToList();
         if (near.Count == 0) near = [.. towns.Take(1)];
         var climate = Climate(data, at);
         var homes = near.Select(t =>
         {
-            var people = Factions[data.FactionRecord(t.Faction).Name];
+            var people = Factions[data.FactionRecord(t.Faction).BaseName];
             string folk = data.ShownFactionName(t.Faction), town = world.ShownName("place", t.Site.Town.Id, t.Site.Town.Name);
             return new Home(t.Site.Index, t.Faction, town, folk, people, Liking(data.Relations.Get(t.Faction, player)) / (t.Far + 8000), Wants(world, data, market, t.Site.Index, town, people, climate));
         }).ToList();
         // People on the road pass by whatever the towns think of you
-        int drifters = data.Factions.ToList().FindIndex(f => f.Name == "Drifters");
+        int drifters = data.Factions.ToList().FindIndex(f => f.BaseName == "Drifters");
         if (drifters >= 0 && towns.Count > 0 && data.Relations.Get(drifters, player) > -20)
             homes.Add(new Home(towns[0].Site.Index, drifters, "", "Travellers", Road, homes.Sum(h => h.Weight) * .35f + .000001f, Wants(world, data, market, -1, "", Road, climate)));
         return homes;
@@ -108,7 +109,7 @@ static class Region
     {
         int player = world.Player.Faction;
         for (int f = 0; f < data.Factions.Count; f++)
-            if (f != player && !data.IsPlayerFaction(world, f) && data.Factions[f].Name is var name && (name == "Drifters" || Factions.ContainsKey(name)) && data.Relations.Get(f, player) > -20) yield return f;
+            if (f != player && !data.IsPlayerFaction(world, f) && data.Factions[f].BaseName is var name && (name == "Drifters" || Factions.ContainsKey(name)) && data.Relations.Get(f, player) > -20) yield return f;
     }
 
     // Towns close by that won't trade with you
@@ -116,13 +117,13 @@ static class Region
     {
         int player = world.Player.Faction;
         return data.Sites.Where(s => s.Town.Type is TownType.Town or TownType.Village or TownType.Military && Vector2.Distance(new(s.Position.X, s.Position.Z), new(at.X, at.Z)) < Near)
-            .Where(s => data.FactionOfSite(s.Index) is var f and >= 0 && !data.IsPlayerFaction(world, f) && Factions.ContainsKey(data.FactionRecord(f).Name) && data.Relations.Get(f, player) <= -20)
+            .Where(s => data.FactionOfSite(s.Index) is var f and >= 0 && !data.IsPlayerFaction(world, f) && Factions.ContainsKey(data.FactionRecord(f).BaseName) && data.Relations.Get(f, player) <= -20)
             .Select(s => world.ShownName("place", s.Town.Id, s.Town.Name)).Distinct().Take(2).ToList();
     }
 
     static List<Want> Climate(PopulationData data, Vector3 at)
     {
-        string? group = data.BiomeGroupAt(new(at.X, at.Z)), name = group is null ? null : data.Biomes!.Groups.FirstOrDefault(g => g.Id == group)?.Name;
+        string? group = data.BiomeGroupAt(new(at.X, at.Z)), name = group is null ? null : data.Db.Find(group)?.BaseName;
         if (name is null) return [];
         if (Dry.Contains(name)) return [Any("Water", 1.5f, 2, "Water", "Water Jug") with { Why = "It's dry out here" }];
         return Sick.Contains(name) ? [Kind("First aid and splint kits", 1.4f, 2.5f, Medicine) with { Why = "People get sick and hurt out here" }] : [];
