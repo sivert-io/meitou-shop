@@ -16,8 +16,26 @@ using Meitou.Simulation.Trading;
 
 namespace Shop;
 
+// One simulation side for each clan
+sealed class ShopClans(Func<ShopSystem> make) : PerClan<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>(make), ICharacterDeathObserver, IRelationChangeObserver, IModSaveData, IPausedCommandHandler
+{
+    protected override object Send(List<(int Clan, (ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn) View)> all) => Coop<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>.Send(all);
+
+    public void Died(World world, in CharacterDeath death)
+    {
+        var copy = death;
+        Each(world, brain => ((ShopSystem)brain).Died(world, copy));
+    }
+
+    public void RelationChanged(World world, in RelationChange change)
+    {
+        var copy = change;
+        Each(world, brain => ((ShopSystem)brain).RelationChanged(world, copy));
+    }
+}
+
 // Brings customers to your shop. They walk in from outside, look for what people want where they live, pay with their own money and go home
-sealed partial class ShopSystem(PopulationSystem? population, string mod, string folder) : ITickSystem, IModSaveData, IWorldReady, IPausedCommandHandler, ICharacterDeathObserver, IRelationChangeObserver, ISnapshotSource
+sealed partial class ShopSystem(PopulationSystem? population, string mod, string folder) : IModSaveData, ICharacterDeathObserver, IRelationChangeObserver, IClanBrain<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>
 {
     const long ShowEveryMs = 500;
     const int LookEvery = 60, KnowFor = 30 * 60;            // how often new customers are thought about, and how long the wants are remembered
@@ -95,10 +113,20 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
     double _lastNews = -100;
     long _next;
 
-    object? ISnapshotSource.Publish(World world) => Coop<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>.Send((Published, PublishedClerks, Walker.OnTheirOwn));
+    public (ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn) Shown => (Published, PublishedClerks, Walker.OnTheirOwn);
+
+    object IClanBrain<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>.Blank => ((ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn))(ShopView.Empty, new Dictionary<ulong, string>(), new HashSet<CharacterId>());
+
+    object IClanBrain<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>.Screen
+    {
+        get => Shown;
+        set => Put(((ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn))value);
+    }
 
     // On a player's side of a shared game
-    internal static void Receive(WorldSnapshot snapshot) => Coop<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>.Receive(snapshot, got => (Published, PublishedClerks, Walker.OnTheirOwn) = got);
+    internal static void Receive(WorldSnapshot snapshot) => Coop<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>.Receive(snapshot, Put);
+
+    static void Put((ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn) got) => (Published, PublishedClerks, Walker.OnTheirOwn) = got;
 
     public void Ready(World world, bool fromSave)
     {
@@ -183,6 +211,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
     void Clean(World world)
     {
         _cleaned = true;
+        if (!Clan.First) return;     // the first clan does it for everyone
         foreach (var platoon in world.Platoons.All.Where(p => p.ModTags.ContainsKey(mod)).ToList())
             if (!population!.DespawnPlatoon(world, platoon.Id)) _cleaned = false;
     }
@@ -194,17 +223,17 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
     {
         foreach (var machine in world.Machines.All)
         {
-            if (!machine.ShopStock || world.Buildings.Find(machine.Site)?.Owner != world.Player.Faction) continue;
+            if (!machine.ShopStock || world.Buildings.Find(machine.Site)?.Owner != Clan.Faction) continue;
             machine.ShopStock = false;
             if (_toldStock) continue;
             _toldStock = true;
-            world.PostAll("Shop: customers only buy from the counter now, so \"Shop stock\" on your storage is off.");
+            Clan.Post(world, "Shop: customers only buy from the counter now, so \"Shop stock\" on your storage is off.");
         }
     }
 
     List<Place> Places(World world)
     {
-        int me = world.Player.Faction;
+        int me = Clan.Faction;
         var places = new SortedDictionary<string, Place>(StringComparer.Ordinal);
         var storage = new List<(Inventory Grid, BuildSite Site, int Town)>();
         // A counter that a townsperson of the Fiefdom mod runs has its own goods and customers, and a box it burns things in isn't storage
@@ -345,7 +374,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
         if (!_told && ++_lost >= 3)
         {
             _told = true;
-            world.PostAll($"Shop: customers can't find a way to {place.Name}.");
+            Clan.Post(world, $"Shop: customers can't find a way to {place.Name}.");
         }
     }
 
@@ -380,7 +409,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
     static IEnumerable<Vector3> GatesOf(World world, Place place)
     {
         foreach (var site in world.Buildings.All)
-            if (site.Owner == world.Player.Faction && site.Complete && !site.Destroyed && Walker.Flat(site.Position, place.At) < Far && LockSystem.FirstDoor(world, site.Id) is { IsGate: true }) yield return site.Position;
+            if (site.Owner == Clan.Faction && site.Complete && !site.Destroyed && Walker.Flat(site.Position, place.At) < Far && LockSystem.FirstDoor(world, site.Id) is { IsGate: true }) yield return site.Position;
     }
 
     static Vector3 GoalOf(World world, Place place, Vector3 from) => world.SystemOf<ProductionSystem>()?.MachineGoal(world, place.Sites[0].Id, from) ?? place.At;
@@ -439,7 +468,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
                     if (!_toldShut)
                     {
                         _toldShut = true;
-                        world.PostAll($"Shop: customers can't get to the counter in {place!.Name}. Unlock the gate or the door during the day.");
+                        Clan.Post(world, $"Shop: customers can't get to the counter in {place!.Name}. Unlock the gate or the door during the day.");
                     }
                     (c.Leaving, c.Walk) = (true, new Walker());
                     break;
@@ -503,7 +532,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
         }
         var (grid, site, item, info) = found[Math.Min((int)(Roll(world) * found.Count), found.Count - 1)];
         var unit = item.WithQuantity(1);
-        long normal = market.StackPrice(unit, false, Trader.None, world.Player.Faction);
+        long normal = market.StackPrice(unit, false, Trader.None, Clan.Faction);
         double most = Math.Max(normal * want.Factor, 1);
         long price;
         if (world.Players.Exchange.CounterOf(site) is { } counter && counter.TryGetSalePrice(unit, out int own)) price = own;       // the price you put on it yourself
@@ -525,7 +554,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
             TradeSystem.Place(cold.Inventory!, unit, 1);        // with no room in the bag they carry it off some other way
             TradeSystem.Take(grid, item, 1);
             g.Purse -= price;
-            world.Players.Upkeep.Accounts.SettleSale(world, site, world.Players.OfOrFirst(world.Player.Faction), price);
+            world.Players.Upkeep.Accounts.SettleSale(world, site, Clan.Me, price);
             got++;
         }
         if (got == 0)
@@ -560,7 +589,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
         {
             _fame = Math.Clamp(_fame + (g.Bought.Count > 0 ? 3 : -4) - g.Missed.Count * .5f, 0, 100);
             if (ShopMod.Settings.Tell && g.Paid > 0)
-                world.PostAll($"Shop: {g.Home.Folk} bought {string.Join(", ", g.Bought.Select(b => b.Value > 1 ? $"{b.Key} x{b.Value}" : b.Key))} for c.{g.Paid:N0}.");
+                Clan.Post(world, $"Shop: {g.Home.Folk} bought {string.Join(", ", g.Bought.Select(b => b.Value > 1 ? $"{b.Key} x{b.Value}" : b.Key))} for c.{g.Paid:N0}.");
         }
         Log(world, $"over: {g.Home.Folk} reached {g.Reached} paid {g.Paid} missed {string.Join(", ", g.Missed)} fame {_fame:0}");
         if (gone && population!.DespawnPlatoon(world, g.Platoon)) return;
@@ -581,7 +610,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
         _next = Environment.TickCount64 + ShowEveryMs;
         if (population?._data is not { } data || world.SystemOf<TradeSystem>() is not { } trade) return;
         var market = trade.Market(world);
-        int me = world.Player.Faction;
+        int me = Clan.Faction;
         var places = new List<PlaceView>();
         var shown = Places(world);
         // What people want is good to know before there's a shop
@@ -680,7 +709,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
         if (_news.Length == 0) return;
         if (world.GameHours - _lastNews > 6)
         {
-            world.PostAll(_news);
+            Clan.Post(world, _news);
             _lastNews = world.GameHours;
         }
         _news = "";
@@ -690,7 +719,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
 
     public void Died(World world, in CharacterDeath death)
     {
-        int me = world.Player.Faction;
+        int me = Clan.Faction;
         var who = death.Victim;
         if (death.Faction == me || death.Faction < 0) return;
         // Bleeding to death after you knocked them out is on you too
@@ -708,8 +737,8 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
     public void RelationChanged(World world, in RelationChange change)
     {
         var cause = change.Cause;
-        if (cause.Type != RelationCauseType.Deed || cause.Deed is not (RelationEventKind.Knockout or RelationEventKind.KnockoutMinor) || change.Towards != world.Player.Faction) return;
-        if (!world.Characters.TryResolveNext(cause.Actor, out int slot) || world.Characters.Cold(slot)?.Faction != world.Player.Faction) return;
+        if (cause.Type != RelationCauseType.Deed || cause.Deed is not (RelationEventKind.Knockout or RelationEventKind.KnockoutMinor) || change.Towards != Clan.Faction) return;
+        if (!world.Characters.TryResolveNext(cause.Actor, out int slot) || world.Characters.Cold(slot)?.Faction != Clan.Faction) return;
         bool customer = IsCustomer(cause.Target);
         if (_hurt.TryAdd(cause.Target, customer)) Blame(world, change.Faction, customer, killed: false);
     }

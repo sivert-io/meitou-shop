@@ -19,7 +19,11 @@ public sealed class ShopMod : IMod
         context.RegisterCommand("shop.clerk", new ClerkCodec());
         context.AddUi(new ShopUi());
         context.RegisterSnapshotExtra("shop.view", new SharedCodec<(ShopView View, IReadOnlyDictionary<ulong, string> Clerks, IReadOnlySet<CharacterId> OnTheirOwn)>());
-        context.AddSystem("shop", build => new ShopSystem(build.Find<PopulationSystem>(), context.Id, context.Folder), SystemAnchor.End);
+        context.AddSystem("shop", build =>
+        {
+            var population = build.Find<PopulationSystem>();
+            return new ShopClans(() => new ShopSystem(population, context.Id, context.Folder));
+        }, SystemAnchor.End);
         context.AddFrame(frame => ShopSystem.Receive(frame.Snapshot));
         var window = new ShopWindow(context);
         window.Register();
@@ -86,7 +90,7 @@ sealed class ShopUi : IUiExtension
 
     public void Register(UiRegistration registration) => registration.AddMenuVerbs(context =>
     {
-        if (context.Target.Kind != UiMenuTargetKind.Character || context.Target.Character is not { IsPlayer: true, Imprisoned: false, Animal: false } person || person.Body is { Dead: true } || Walker.OnTheirOwn.Contains(person.Id)) return [];
+        if (context.Target.Kind != UiMenuTargetKind.Character || context.Target.Character is not { IsPlayer: true, Imprisoned: false, Animal: false } person || person.Body is { Dead: true } || Coop.Theirs(person) || Walker.OnTheirOwn.Contains(person.Id)) return [];
         bool on = ShopSystem.PublishedClerks.ContainsKey(person.LastingId.Value);
         return [new UiMenuVerb(on ? "Stop being shop clerk" : "Make shop clerk", () => context.Enqueue(new ClerkCommand(person.Id, !on) { Tick = context.Tick }))];
     });

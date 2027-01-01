@@ -29,7 +29,7 @@ sealed partial class ShopSystem
 
     void SetClerk(World world, CharacterId who, bool on)
     {
-        if (!world.Characters.TryResolveNext(who, out int slot) || world.Characters.Cold(slot) is not { IsPlayer: true, DiedTick: < 0 } cold || SquadRegistry.IsAnimal(cold) || !Walker.Led(world, cold)) return;
+        if (!world.Characters.TryResolveNext(who, out int slot) || Clan.Ours(world, slot) is not { IsPlayer: true, DiedTick: < 0 } cold || SquadRegistry.IsAnimal(cold) || !Walker.Led(world, cold)) return;
         ulong id = world.LastingIds.GetOrGive(who).Value;
         if (on) _clerks.TryAdd(id, new Clerk());
         else if (_clerks.Remove(id, out var gone)) gone.Walk.Stop(world, slot, cold);

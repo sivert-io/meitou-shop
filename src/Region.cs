@@ -80,7 +80,7 @@ static class Region
     // The same people come from the same towns every time. Only the shortages change, every few days
     public static List<Home> Around(World world, PopulationData data, Market market, Vector3 at)
     {
-        int player = world.Player.Faction;
+        int player = Clan.Faction;
         var towns = data.Sites.Where(s => s.Town.Type is TownType.Town or TownType.Village or TownType.Outpost or TownType.Military or TownType.SlaveCamp && s.Buildings.Count > 2)
             .Select(s => (Site: s, Faction: data.FactionOfSite(s.Index), Far: Vector2.Distance(new(s.Position.X, s.Position.Z), new(at.X, at.Z))))
             .Where(t => t.Faction >= 0 && !data.IsPlayerFaction(world, t.Faction) && Factions.ContainsKey(data.FactionRecord(t.Faction).BaseName) && data.Relations.Get(t.Faction, player) > -20 && data.Relations.Get(player, t.Faction) > -20)
@@ -107,7 +107,7 @@ static class Region
     // Anyone who trades with strangers, so not bandits or animals
     public static IEnumerable<int> Peaceful(World world, PopulationData data)
     {
-        int player = world.Player.Faction;
+        int player = Clan.Faction;
         for (int f = 0; f < data.Factions.Count; f++)
             if (f != player && !data.IsPlayerFaction(world, f) && data.Factions[f].BaseName is var name && (name == "Drifters" || Factions.ContainsKey(name)) && data.Relations.Get(f, player) > -20) yield return f;
     }
@@ -115,7 +115,7 @@ static class Region
     // Towns close by that won't trade with you
     public static List<string> Angry(World world, PopulationData data, Vector3 at)
     {
-        int player = world.Player.Faction;
+        int player = Clan.Faction;
         return data.Sites.Where(s => s.Town.Type is TownType.Town or TownType.Village or TownType.Military && Vector2.Distance(new(s.Position.X, s.Position.Z), new(at.X, at.Z)) < Near)
             .Where(s => data.FactionOfSite(s.Index) is var f and >= 0 && !data.IsPlayerFaction(world, f) && Factions.ContainsKey(data.FactionRecord(f).BaseName) && data.Relations.Get(f, player) <= -20)
             .Select(s => world.ShownName("place", s.Town.Id, s.Town.Name)).Distinct().Take(2).ToList();
