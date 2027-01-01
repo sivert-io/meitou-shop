@@ -12,7 +12,7 @@ namespace Shop;
 sealed partial class ShopSystem
 {
     const float ClerkRange = 3000;          // a clerk further away than this isn't at work
-    const int RestTicks = 30 * 4, SulkTicks = 30 * 30;      // how long until they look for work again, and how long after they couldn't get somewhere
+    const int RestTicks = 30 * 4, SulkTicks = 30 * 30, BadTicks = 30 * 300;      // how long until they look for work again, and how long after they couldn't get somewhere
 
     sealed class Clerk
     {
@@ -21,6 +21,8 @@ sealed partial class ShopSystem
         public Walker Walk = new();
         public long Until;
         public string Doing = "";
+        public bool Away;                   // dead, in a cage or offline
+        public readonly Dictionary<string, long> Bad = [];      // where they couldn't get to, until this tick
     }
 
     internal static volatile IReadOnlyDictionary<ulong, string> PublishedClerks = new Dictionary<ulong, string>();
@@ -61,14 +63,20 @@ sealed partial class ShopSystem
     {
         if (_clerks.Count == 0) return;
         List<Place>? places = null;
-        foreach (var (slot, id, cold, at) in Walker.People(world).ToList())
+        var people = Walker.People(world).ToList();
+        foreach (var (id, c) in _clerks.ToList())
+        {
+            c.Away = !people.Exists(p => p.Cold.LastingId.Value == id);
+            if (c.Away && world.Characters.TryResolveNext(world.LastingIds.Find(new LastingId(id)), out int gone) && (world.Characters.Cold(gone) is not { DiedTick: < 0 } there || !Clan.Mine(there))) _clerks.Remove(id);
+        }
+        foreach (var (slot, id, cold, at) in people)
         {
             if (!_clerks.TryGetValue(cold.LastingId.Value, out var c)) continue;
             if (Walker.Alarm || !_open || world.Hour is < OpenFrom - 1 or >= OpenTo && c.Count == 0 && !Testing)
             {
                 c.Walk.Stop(world, slot, cold);
                 (c.Walk, c.Doing) = (new Walker(), Walker.Alarm ? "Hiding from the alarm" : !_open ? "Free, the shop is closed" : "Free until morning");
-                if (c.Count == 0) c.From = "";
+                if (c.Count == 0) (c.Key, c.From, c.To) = ("", "", "");
                 continue;
             }
             if (c.Until > world.Tick && c.Until - world.Tick <= SulkTicks) continue;
@@ -87,14 +95,14 @@ sealed partial class ShopSystem
         foreach (var place in near)
         {
             (string Key, float Fill, ItemInstance Item)? best = null;
-            var open = place.Other.FindAll(o => MayTake(world, who, o.Site));
+            var open = place.Other.FindAll(o => !Shut(world, c, o.Site) && MayTake(world, who, o.Site));
             foreach (var (grid, _) in open)
                 foreach (var item in grid.Items)
                 {
                     if (!Always(item)) continue;
                     string key = KeyOf(item);
                     if (best?.Key == key) continue;
-                    int shelf = ShelfOf(key), have = place.Stock.Sum(s => CountOf(s.Grid, key)) + _clerks.Values.Where(o => o != c && o.Key == key).Sum(o => Math.Max(o.Count, shelf));
+                    int shelf = ShelfOf(key), have = place.Stock.Sum(s => CountOf(s.Grid, key)) + _clerks.Values.Where(o => o != c && !o.Away && o.Key == key).Sum(o => Math.Max(o.Count, shelf));
                     // Not for every single thing that's sold: they go when half of it is gone
                     if (have * 2 > shelf || Spare(place, key) <= 0) continue;
                     float fill = (float)have / shelf;
@@ -102,7 +110,7 @@ sealed partial class ShopSystem
                     best = (key, fill, item);
                 }
             if (best is not { } goods) continue;
-            var from = open.Where(o => CountOf(o.Grid, goods.Key) > 0).MinBy(o => Walker.Flat(o.Site.Position, at)).Site;
+            var from = open.Where(o => ToSell(o.Grid, goods.Key) > 0).MinBy(o => Walker.Flat(o.Site.Position, at)).Site;
             (c.Key, c.Name, c.From, c.To, c.Walk, c.Until) = (goods.Key, goods.Item.ShownName(), from.Id, ShelfFor(place, goods.Key, goods.Item).Id, new Walker(), 0);
             c.Doing = $"Getting {c.Name}";
             return;
@@ -116,8 +124,14 @@ sealed partial class ShopSystem
     // Storage set to Forbidden for taking is left alone
     static bool MayTake(World world, CharacterId who, BuildSite site) => world.StorageRank(who, site.Id, StorageUse.Take, null) != StoragePriority.Forbidden;
 
+    // How many of it the clerks may take. A backpack with something in it isn't for sale
+    int ToSell(Inventory grid, string key) => grid.Items.Where(i => KeyOf(i) == key && Always(i)).Sum(i => i.Quantity);
+
+    // Somewhere they couldn't get to. They try it again after a while
+    static bool Shut(World world, Clerk c, BuildSite site) => c.Bad.TryGetValue(site.Id, out long until) && until > world.Tick;
+
     // How many may go to the counter and still leave what you want to keep
-    int Spare(Place place, string key) => place.Other.Sum(o => CountOf(o.Grid, key)) - _goods.GetValueOrDefault(key);
+    int Spare(Place place, string key) => place.Other.Sum(o => ToSell(o.Grid, key)) - _goods.GetValueOrDefault(key);
 
     void Fetch(World world, List<Place> near, Clerk c, int slot, CharacterCold cold)
     {
@@ -132,6 +146,7 @@ sealed partial class ShopSystem
             case Walk.Going: return;
             case Walk.Failed:
                 Log(world, $"CLERK {cold.Name} can't get to storage {c.From}: {c.Walk.Why}");
+                c.Bad[c.From] = world.Tick + BadTicks;
                 Drop(world, c, slot, cold);
                 (c.Until, c.Doing) = (world.Tick + SulkTicks, "Couldn't get to the storage");
                 return;
@@ -173,6 +188,7 @@ sealed partial class ShopSystem
             (c.Until, c.Doing) = (world.Tick + RestTicks, $"Nowhere to put {c.Name} x{c.Count}");
             return;
         }
+        if (stops.Exists(s => !Shut(world, c, s.Site))) stops.RemoveAll(s => Shut(world, c, s.Site));
         int at = stops.FindIndex(s => s.Site.Id == c.To);
         if (at < 0) (at, c.Walk) = (0, new Walker());
         var (grid, site) = stops[at];
@@ -183,6 +199,7 @@ sealed partial class ShopSystem
             case Walk.Going: return;
             case Walk.Failed:
                 Log(world, $"CLERK {cold.Name} can't get to {site.Name}: {c.Walk.Why}");
+                c.Bad[site.Id] = world.Tick + BadTicks;
                 (c.Walk, c.Until, c.Doing) = (new Walker(), world.Tick + SulkTicks, back ? "Couldn't get to the storage" : "Couldn't get to the counter");
                 return;
         }

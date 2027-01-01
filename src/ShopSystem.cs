@@ -90,7 +90,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
     readonly List<Group> _groups = [];
     readonly List<Sale> _sales = [];
     readonly SortedDictionary<string, int> _missed = new(StringComparer.Ordinal);      // what people asked for and didn't get, lately
-    readonly Dictionary<string, (long Tick, List<Home> Homes)> _homes = [];
+    readonly Dictionary<string, (long Tick, List<Home> Homes)> _homes = [], _shownHomes = [];       // the window has its own, so looking at it changes nothing for the customers
     bool _open = true, _cleaned, _told, _toldStock, _toldShut;
     int _price;                     // -1 cheap, 0 normal, 1 dear
     float _fame = 25;               // 0 to 100. People come more often when the last ones went home happy
@@ -133,6 +133,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
         if (!fromSave) Reset();
         _groups.Clear();
         _homes.Clear();
+        _shownHomes.Clear();
         _peaceful.Clear();
         _before.Clear();
         _hurt.Clear();
@@ -202,6 +203,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
             Stock(world);
             for (int i = _groups.Count - 1; i >= 0; i--)
                 if (!Step(world, market, _groups[i])) _groups.RemoveAt(i);
+            if (world.Tick % LookEvery == 0 && Clan.First) Forget(world);
             if (world.Tick % LookEvery == 0) Invite(world, data, market);
         }
         if ((Wanted || Coop.Asked) && Environment.TickCount64 >= _next) Publish(world);
@@ -212,8 +214,17 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
     {
         _cleaned = true;
         if (!Clan.First) return;     // the first clan does it for everyone
-        foreach (var platoon in world.Platoons.All.Where(p => p.ModTags.ContainsKey(mod)).ToList())
+        foreach (var platoon in world.Platoons.All.Where(p => p.ModTags.TryGetValue(mod, out string? tag) && tag != Released).ToList())
             if (!population!.DespawnPlatoon(world, platoon.Id)) _cleaned = false;
+    }
+
+    const string Released = "released";
+
+    // Customers who were let go walk around like anyone else, and are gone once nobody is near them anymore
+    void Forget(World world)
+    {
+        foreach (var platoon in world.Platoons.All.Where(p => p.State == PlatoonState.Unloaded && p.ModTags.TryGetValue(mod, out string? tag) && tag == Released).ToList())
+            population!.DespawnPlatoon(world, platoon.Id);
     }
 
     // ---- The shop
@@ -262,11 +273,12 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
 
     const float StorageNear = 1500;         // storage outside the outpost still belongs to the shop when it's this close
 
-    List<Home> HomesOf(World world, PopulationData data, Market market, Place place)
+    List<Home> HomesOf(World world, PopulationData data, Market market, Place place, bool shown = false)
     {
-        if (_homes.TryGetValue(place.Key, out var known) && world.Tick - known.Tick < KnowFor && world.Tick >= known.Tick) return known.Homes;
+        var cache = shown ? _shownHomes : _homes;
+        if (cache.TryGetValue(place.Key, out var known) && world.Tick - known.Tick < KnowFor && world.Tick >= known.Tick) return known.Homes;
         var homes = Region.Around(world, data, market, place.At);
-        _homes[place.Key] = (world.Tick, homes);
+        cache[place.Key] = (world.Tick, homes);
         return homes;
     }
 
@@ -437,9 +449,16 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
         }
         var place = Places(world).Find(p => p.Key == g.Place);
         bool goHome = place is null || !_open || population?._data is { } data && Grudge(world, data, g.Home.Faction) || Walker.Alarm || spent > Longest;
-        foreach (var c in g.People)
+        foreach (var c in g.People.ToList())
         {
             if (c.Gone) continue;
+            // Somebody hired them: they're no customer anymore, and nobody sends them around
+            if (world.Characters.TryResolveNext(c.Id, out int hired) && world.Characters.Cold(hired) is { } own && own.SquadId != platoon.SquadId)
+            {
+                c.Walk.Stop(world, hired, own);
+                g.People.Remove(c);
+                continue;
+            }
             if (!world.Characters.TryResolveNext(c.Id, out int slot) || world.Characters.Cold(slot) is not { DiedTick: < 0, Medical: not { Incapacitated: true } } cold)
             {
                 // One of them went down. The rest are on their own from here, like any other people out there
@@ -600,7 +619,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
     {
         Log(world, $"let go: {g.Home.Folk}");
         PopulationSystem.HoldPlatoon(world, g.Platoon, mod, false);
-        world.Platoons.Find(g.Platoon)?.ModTags.Remove(mod);
+        if (world.Platoons.Find(g.Platoon) is { } platoon) platoon.ModTags[mod] = Released;
     }
 
     // ---- For the window
@@ -624,7 +643,7 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
             }
         foreach (var place in shown)
         {
-            place.Homes = HomesOf(world, data, market, place);
+            place.Homes = HomesOf(world, data, market, place, shown: true);
             var lines = new List<(float Order, WantLine Line)>();
             foreach (var same in place.Homes.SelectMany(h => h.Wants.Select(w => (Home: h, Want: w))).GroupBy(w => w.Want.Name))
             {
@@ -704,7 +723,8 @@ sealed partial class ShopSystem(PopulationSystem? population, string mod, string
             _peaceful.Clear();
             _peaceful.UnionWith(Region.Peaceful(world, data));
             foreach (string over in _grudges.Where(g => g.Value <= world.GameHours).Select(g => g.Key).ToList()) _grudges.Remove(over);
-            if (_hurt.Count > 200) _hurt.Clear();
+            // Whoever is back on their feet got away with it. What happens to them later isn't on you
+            foreach (var up in _hurt.Keys.Where(id => !world.Characters.TryResolveNext(id, out int s) || world.Characters.Cold(s)?.Medical is not { Incapacitated: true }).ToList()) _hurt.Remove(up);
         }
         if (_news.Length == 0) return;
         if (world.GameHours - _lastNews > 6)
